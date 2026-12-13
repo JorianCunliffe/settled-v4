@@ -7,7 +7,7 @@ import styles from "@/components/landing/Marketplace.module.scss";
 
 export const metadata = {
   title: "Settled | What would make you move?",
-  description: "Plan a standard sale, a linked move, a subdivision or a joint venture. Define the home you would buy and the terms that would make you sell.",
+  description: "Plan your sale from choosing an agent through to settlement, explore options for your land, or build a private buying brief to share with your agent.",
 };
 
 export default function HomePage() {
@@ -24,35 +24,48 @@ export default function HomePage() {
       </header>
 
       <div className={styles.frame}>
-        <section className={styles.intro}>
-          <h1>What would make<br /><em>you move?</em></h1>
-          <p>A buyer on your terms. A home before it’s listed. A new future for your land.</p>
-        </section>
+        <div className={styles.intro}>
+          <h1>What would make <em>you move?</em></h1>
+        </div>
+
         <div className={styles.pair}>
           <section className={styles.panel} id="sellers" aria-labelledby="seller-heading">
-            <Image fill priority sizes="(max-width: 700px) 100vw, 50vw" src="/assets/images/blog/blog_img_14.jpg" alt="Two people discussing their plans together at a laptop" />
-            <span className={styles.role}>For sellers</span>
+            <div className={styles.photo}>
+              <Image fill priority sizes="(max-width: 700px) 100vw, 50vw" src="/assets/images/blog/blog_img_14.jpg" alt="Two people reviewing their plans together at a laptop" />
+              <span className={styles.role}>For sellers</span>
+            </div>
             <div className={styles.panelBody}>
-              <h2 id="seller-heading">Sell on<br /><em>your terms.</em></h2>
-              <p>List with an agent, consider a direct offer or explore what your land could become.</p>
+              <h2 id="seller-heading">Know your <em>next step.</em></h2>
+              <p>From choosing an agent to settlement, see what comes next and who’s doing what. Selling land? Explore subdivision or a joint venture.</p>
               <SellerOptions />
             </div>
           </section>
+
           <section className={styles.panel} id="buyers" aria-labelledby="buyer-heading">
-            <Image fill priority sizes="(max-width: 700px) 100vw, 50vw" src="/assets/images/media/img_43.jpg" alt="A couple receiving the keys to their home" />
-            <span className={styles.role}>For buyers</span>
+            <div className={styles.photo}>
+              <Image fill priority sizes="(max-width: 700px) 100vw, 50vw" src="/assets/images/media/img_43.jpg" alt="A couple receiving the keys to their home" />
+              <span className={styles.role}>For buyers</span>
+            </div>
             <div className={styles.panelBody}>
-              <h2 id="buyer-heading">Find a home<br /><em>before the sign.</em></h2>
-              <p>Define the place, price and timing that would bring you to the table.</p>
+              <h2 id="buyer-heading">Tell your agent <em>what fits.</em></h2>
+              <p>Put your suburbs, budget, must-haves and timing into one private brief. Download it and share it with the agent you choose.</p>
               <BuyingBrief />
             </div>
           </section>
         </div>
 
+        <section className={styles.linked} aria-labelledby="linked-heading">
+          <h2 id="linked-heading">Buying and selling <em>together?</em></h2>
+          <div>
+            <p>If your next purchase depends on selling first, put that timing in your buying brief so your agent can plan both moves with you.</p>
+            <Link href="/demo">See the seller &amp; agent guide <span aria-hidden="true">↗</span></Link>
+          </div>
+        </section>
       </div>
+
       <footer className={styles.footer}>
         <SettledLogo width={95} height={36} />
-        <Link href="/demo">Seller &amp; agent guide <span aria-hidden="true">↗</span></Link>
+        <Link href="/signin">Sign in <span aria-hidden="true">↗</span></Link>
       </footer>
     </main>
   );

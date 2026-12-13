@@ -808,6 +808,21 @@ export const actorLabels: Record<JourneyActor, string> = {
  */
 export function buildDemoJourney(startState: JourneyState): SellerJourney {
   const journey = cloneSampleJourney();
+  if (startState === "intake") {
+    return {
+      ...journey,
+      currentState: "intake",
+      checklist: journey.checklist.map((item) => ({ ...item, done: false })),
+      timeline: [{
+        at: new Date().toISOString(),
+        actor: "seller",
+        from: null,
+        to: "intake",
+        note: "The sale plan is ready for seller intake.",
+      }],
+    };
+  }
+
   const timeline = journey.timeline.map((entry) => ({ ...entry }));
   let state = journey.currentState;
 

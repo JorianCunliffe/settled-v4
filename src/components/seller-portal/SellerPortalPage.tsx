@@ -268,7 +268,7 @@ export default function SellerPortalPage() {
   const [viewState, setViewState] = useState<JourneyState>(journey.currentState);
   const [stageContent, setStageContent] = useState<Record<JourneyState, StageMeta>>(stateMeta);
   const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
-  const [isDemo, setIsDemo] = useState(true);
+  const [isDemo, setIsDemo] = useState<boolean | null>(null);
   const [confirmingAgentId, setConfirmingAgentId] = useState<string | null>(null);
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -584,6 +584,16 @@ export default function SellerPortalPage() {
                   </button>
                 ))}
               </div>
+            ) : null}
+
+            {isDemo || (roleSwitcherEnabled && sessionUser) ? (
+              <form action="/api/demo/start" method="post">
+                <input name="role" type="hidden" value={actor} />
+                <input name="action" type="hidden" value="reset-to-intake" />
+                <button className={styles.restartButton} disabled={isLoading || isSubmitting || Boolean(uploadingDoc)} type="submit">
+                  Reset journey to Step 1
+                </button>
+              </form>
             ) : null}
 
             {isDemo ? (

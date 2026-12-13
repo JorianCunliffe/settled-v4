@@ -55,7 +55,7 @@ $serif: "EB Garamond", Georgia, serif;
   h1 em { color: $leaf; }
   p { max-width: 284px; margin: 0 4% 4px 0; color: #455345; font: 400 clamp(17px, 1.4vw, 21px)/1.45 $sans; letter-spacing: -.025em; }
 }
-.intro h1 em, .panelBody h2 em, .options h2 em { font-family: $serif; font-style: italic; font-weight: 500; letter-spacing: -.052em; }
+.intro h1 em, .panelBody h2 em { font-family: $serif; font-style: italic; font-weight: 500; letter-spacing: -.052em; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .panel {
   position: relative;
@@ -102,14 +102,6 @@ $serif: "EB Garamond", Georgia, serif;
 }
 .panel:nth-child(2) .button { background: $paper; &:hover { background: #e9ebdf; } }
 
-.options {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
-  padding: clamp(50px, 6vw, 100px) 0;
-  scroll-margin-top: 20px;
-  h2 { color: $ink; font: 500 clamp(40px, 4.6vw, 75px)/.96 $sans; letter-spacing: -.065em; }
-  h2 em { color: $leaf; }
-}
-.textLink { display: inline-flex; gap: 12px; margin-top: 24px; font-size: 14px; border-bottom: 1px solid; }
 .choices {
   border-top: 1px solid #bcc3b5;
   details { border-bottom: 1px solid #bcc3b5; }
@@ -119,10 +111,10 @@ $serif: "EB Garamond", Georgia, serif;
   i::before, i::after { content: ""; background: currentColor; position: absolute; top: 7px; width: 15px; height: 1px; }
   i::after { transform: rotate(90deg); }
   details[open] i::after { display: none; }
-  h3 { font: 600 16px/1.45 $sans; color: $ink; }
   p { margin: 7px 0 22px; max-width: 57ch; font: 400 15px/1.6 $sans; color: #48554b; }
 }
-.footer { padding: 24px 0; border-top: 1px solid #cdd0c3; font-size: 14px; img { height: auto; } }
+.saleLink { display: inline-flex; align-items: center; gap: 12px; margin-bottom: 18px; border-bottom: 1px solid currentColor; font-weight: 600; }
+.footer { margin-top: 36px; padding: 24px 0; border-top: 1px solid #cdd0c3; font-size: 14px; img { height: auto; } }
 .dialog {
   position: fixed; inset: 0; margin: auto; border: none; border-radius: 20px;
   background: $paper; color: $ink; padding: clamp(24px, 4vw, 42px);
@@ -142,7 +134,6 @@ $serif: "EB Garamond", Georgia, serif;
   .pair { grid-template-columns: 1fr; gap: 12px; }
   .panel { min-height: 355px; padding: 21px; }
   .panelBody { padding-top: 36px; >p { font-size: 15px; margin: 12px 0 16px; } }
-  .options { grid-template-columns: 1fr; gap: 26px; padding: 45px 0; }
 }
 @media (max-width: 360px) {
   .header nav { gap: 8px; font-size: 12px; }

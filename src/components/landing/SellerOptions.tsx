@@ -33,12 +33,12 @@ export default function SellerOptions() {
   return (
     <>
       <button type="button" className={styles.button} aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
-        Explore my options <span aria-hidden="true">↗</span>
+        Explore my selling options <span aria-hidden="true">↗</span>
       </button>
       <dialog ref={dialog} className={styles.dialog} aria-labelledby="seller-options-title">
         <button type="button" className={styles.close} aria-label="Close selling options" onClick={() => dialog.current?.close()}>×</button>
         <h2 id="seller-options-title">My selling options</h2>
-        <p>Take your home to market or explore what else your property could offer.</p>
+        <p>Start with a standard sale, or explore another way to move.</p>
         <div className={styles.choices}>
           {saleOptions.map(({ title, description }, index) => (
             <details key={title} open={index === 0}>

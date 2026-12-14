@@ -1,5 +1,6 @@
 "use client";
 
+import Explainer from "@/components/landing/Explainer";
 import SettledLogo from "@/components/common/SettledLogo";
 import Link from "next/link";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
@@ -658,6 +659,8 @@ export default function SellerPortalPage() {
               <p className={styles.statusExplainer}>
                 {(showAgentNotes && viewMeta.agentWhatHappensNow) || viewMeta.whatHappensNow}
               </p>
+
+              {actor === "seller" && viewIndex === 0 && <Explainer audience="seller" />}
 
               {isViewingCurrent ? (
                 <div className={styles.actions}>

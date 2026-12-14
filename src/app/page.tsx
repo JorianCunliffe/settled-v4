@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import Explainer from "@/components/landing/Explainer";
 import SettledLogo from "@/components/common/SettledLogo";
 import SellerOptions from "@/components/landing/SellerOptions";
 import BuyingBrief from "@/components/landing/BuyingBrief";
@@ -33,6 +34,7 @@ export default function HomePage() {
             <div className={styles.photo}>
               <Image fill priority sizes="(max-width: 700px) 100vw, 50vw" src="/assets/images/blog/blog_img_14.jpg" alt="Two people reviewing their plans together at a laptop" />
               <span className={styles.role}>For sellers</span>
+              <Explainer audience="seller" onPhoto />
             </div>
             <div className={styles.panelBody}>
               <h2 id="seller-heading">Know your <em>next step.</em></h2>
@@ -45,6 +47,7 @@ export default function HomePage() {
             <div className={styles.photo}>
               <Image fill priority sizes="(max-width: 700px) 100vw, 50vw" src="/assets/images/media/img_43.jpg" alt="A couple receiving the keys to their home" />
               <span className={styles.role}>For buyers</span>
+              <Explainer audience="buyer" onPhoto />
             </div>
             <div className={styles.panelBody}>
               <h2 id="buyer-heading">Tell your agent <em>what fits.</em></h2>

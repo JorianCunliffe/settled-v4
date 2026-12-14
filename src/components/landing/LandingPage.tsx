@@ -1,3 +1,4 @@
+import Explainer from "@/components/landing/Explainer";
 import SettledLogo from "@/components/common/SettledLogo";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -156,6 +157,7 @@ export default function LandingPage() {
               Explore as an agent
             </SideCta>
           </div>
+          <Explainer audience="seller" />
           {demo ? (
             <p className={styles.demoNote}>
               Each start resets the sample sale at {sampleJourney.propertyAddress}. Switch sides any

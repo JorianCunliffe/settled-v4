@@ -19,7 +19,6 @@ function SignInForm() {
   const [organisationId, setOrganisationId] = useState<string>(NO_ORGANISATION);
   const [organisations, setOrganisations] = useState<MemberOrganisation[]>([]);
   const [code, setCode] = useState("");
-  const [isDemo, setIsDemo] = useState(false);
   const [isWorking, setIsWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,13 +48,12 @@ function SignInForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone }),
       });
-      const payload = (await response.json()) as { message?: string; demo?: boolean };
+      const payload = (await response.json()) as { message?: string };
 
       if (!response.ok) {
         throw new Error(payload.message ?? "Unable to send the code.");
       }
 
-      setIsDemo(payload.demo ?? false);
       setStep("code");
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : "Unable to send the code.");
@@ -157,12 +155,6 @@ function SignInForm() {
           <form className={styles.form} onSubmit={handleCheck}>
             <p className={styles.codeNote}>
               Enter the 6-digit code sent to <strong>{phone}</strong>.
-              {isDemo ? (
-                <>
-                  {" "}
-                  <span className={styles.demoHint}>Demo mode: use code 123456.</span>
-                </>
-              ) : null}
             </p>
             <label className={styles.field}>
               <span>Verification code</span>
@@ -198,7 +190,24 @@ function SignInForm() {
   );
 }
 
-export default function SignInPage() {
+export default function SignInPage({ demo }: { demo: boolean }) {
+  if (demo) {
+    return (
+      <main className={styles.page}>
+        <div className={styles.card}>
+          <div className={styles.logo}>
+            <SettledLogo priority width={160} height={80} />
+          </div>
+          <h1>Sign in to Settled</h1>
+          <p className={styles.subtitle}>Explore a sample sale as the demo seller.</p>
+          <form className={styles.form} action="/api/auth/demo" method="post">
+            <button className={styles.submit} type="submit">Get me in</button>
+          </form>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <Suspense>
       <SignInForm />

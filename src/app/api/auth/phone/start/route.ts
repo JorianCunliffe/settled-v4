@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
   }
 
   if (isDemoMode()) {
-    return NextResponse.json({ phone, demo: true });
+    return NextResponse.json({ message: "Use demo sign-in." }, { status: 400 });
   }
 
   const accountSid = process.env.TWILIO_ACCOUNT_SID;

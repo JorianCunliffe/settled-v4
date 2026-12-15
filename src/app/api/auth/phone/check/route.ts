@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   createSessionToken,
-  demoOtpCode,
   isDemoMode,
   normalisePhone,
   sessionCookieName,
@@ -58,25 +57,20 @@ export async function POST(request: NextRequest) {
   }
 
   if (isDemoMode()) {
-    if (code !== demoOtpCode) {
-      return NextResponse.json(
-        { message: `Demo mode: use code ${demoOtpCode}.` },
-        { status: 401 },
-      );
-    }
-  } else {
-    const verified = await verifyWithTwilio(phone, code);
+    return NextResponse.json({ message: "Use demo sign-in." }, { status: 400 });
+  }
 
-    if (typeof verified === "string") {
-      return NextResponse.json({ message: verified }, { status: 502 });
-    }
+  const verified = await verifyWithTwilio(phone, code);
 
-    if (!verified) {
-      return NextResponse.json(
-        { message: "That code didn't match. Check it and try again." },
-        { status: 401 },
-      );
-    }
+  if (typeof verified === "string") {
+    return NextResponse.json({ message: verified }, { status: 502 });
+  }
+
+  if (!verified) {
+    return NextResponse.json(
+      { message: "That code didn't match. Check it and try again." },
+      { status: 401 },
+    );
   }
 
   try {

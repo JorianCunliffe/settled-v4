@@ -23,8 +23,8 @@ const sessionMaxAgeSeconds = 60 * 60 * 24 * 7; // 7 days
 
 /**
  * Demo mode keeps the app fully usable without any auth configuration:
- * no sign-in required, the role switcher stays available, and the OTP flow
- * accepts the fixed demo code. Explicit DEMO_MODE wins; otherwise demo is on
+ * no sign-in required, the role switcher stays available, and sign-in
+ * opens the sample seller directly. Explicit DEMO_MODE wins; otherwise demo is on
  * until Twilio Verify + AUTH_SECRET are configured.
  */
 export function isDemoMode(): boolean {
@@ -44,7 +44,11 @@ export function isDemoMode(): boolean {
   );
 }
 
-export const demoOtpCode = "123456";
+export const demoSellerId = "demo-seller";
+
+export function demoSignInEnabled(): boolean {
+  return isDemoMode() || process.env.DEMO_SIGN_IN === "true";
+}
 
 function getSecretKey(): Uint8Array {
   // The fixed fallback keeps the sign-in flow demoable without configuration;
@@ -72,6 +76,10 @@ export async function createSessionToken(user: SessionUser): Promise<string> {
 export async function verifySessionToken(token: string): Promise<SessionUser | null> {
   try {
     const { payload } = await jwtVerify(token, getSecretKey());
+
+    if (payload.sub === demoSellerId && !demoSignInEnabled()) {
+      return null;
+    }
 
     if (!payload.sub || typeof payload.phone !== "string") {
       return null;

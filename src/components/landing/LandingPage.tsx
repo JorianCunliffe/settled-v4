@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import {
   actorLabels,
+  formatVideoDuration,
   getForwardTransition,
   journeyStates,
   sampleJourney,
@@ -225,7 +226,7 @@ export default function LandingPage() {
                   <path d="M8 5.5v13l11-6.5z" />
                 </svg>
               </span>
-              <span className={styles.duration}>{matching.helpVideo.durationMinutes} MIN</span>
+              <span className={styles.duration}>{formatVideoDuration(matching.helpVideo.durationMinutes).toUpperCase()}</span>
             </div>
             <div className={styles.mediaText}>
               <h2 className={styles.tileHeadingSmall}>A short video at every step</h2>

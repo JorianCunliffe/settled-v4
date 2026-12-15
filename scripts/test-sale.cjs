@@ -128,7 +128,7 @@ const owners = [2, 0, 1, 1, 2, 1, 2];
       await title(0);
       j = await current();
     }
-    const start = [
+    const stageKeys = [
       "intake",
       "agent_matching",
       "agent_appointed",
@@ -137,7 +137,8 @@ const owners = [2, 0, 1, 1, 2, 1, 2];
       "live_on_portals",
       "under_offer",
       "settled",
-    ].indexOf(j.currentState);
+    ];
+    const start = stageKeys.indexOf(j.currentState);
     assert.ok(start >= 0);
     await title(start);
     await btn("Need help? Chat").click();
@@ -205,13 +206,22 @@ const owners = [2, 0, 1, 1, 2, 1, 2];
       );
       await p.locator("summary").filter({ hasText: "Open step guide" }).click();
       assert.ok(await p.locator("details[open] li").count());
-      await p
-        .locator("video[src]")
-        .first()
-        .evaluate(async (v) => {
-          await v.play();
-          v.pause();
-        });
+      const player = p.locator("video[src]");
+      const film = "/videos/seller/" + stageKeys[i];
+      assert.equal(await player.getAttribute("src"), film + ".mp4");
+      assert.equal(await player.getAttribute("poster"), film + ".jpg");
+      const captions = player.locator('track[kind="captions"]');
+      assert.equal(await captions.getAttribute("src"), film + ".vtt");
+      const seconds = await player.evaluate(async (video) => {
+        video.textTracks[0].mode = "showing";
+        await video.play();
+        video.pause();
+        return Math.round(video.duration);
+      });
+      await p.getByText(seconds + " sec", { exact: true }).waitFor();
+      await p.waitForFunction(
+        () => document.querySelector("video[src]").textTracks[0].cues?.length > 0,
+      );
       if (i === 0) {
         for (const name of ["sample.pdf", "replacement.pdf"]) {
           const upload = p.waitForResponse((r) =>

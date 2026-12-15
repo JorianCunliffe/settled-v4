@@ -56,7 +56,7 @@ function buildDraft(meta: StageMeta): Draft {
     documentsNeeded: meta.documentsNeeded.join("\n"),
     checklist: meta.checklist.map((item) => `${item.title} | ${item.owner}`).join("\n"),
     videoTitle: meta.helpVideo.title,
-    videoDuration: String(meta.helpVideo.durationMinutes),
+    videoDuration: String(Math.round(meta.helpVideo.durationMinutes * 60)),
     videoDescription: meta.helpVideo.description,
     videoAgentNotes: meta.helpVideo.agentNotes ?? "",
     videoUrl: meta.helpVideo.url,
@@ -89,10 +89,10 @@ function parseDraft(draft: Draft): StageMeta {
       return { title, owner: owner as JourneyActor };
     });
 
-  const durationMinutes = Number(draft.videoDuration);
+  const durationMinutes = Number(draft.videoDuration) / 60;
 
   if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) {
-    throw new Error("Video duration must be a positive number of minutes.");
+    throw new Error("Video duration must be a positive number of seconds.");
   }
 
   let services: AssociatedService[];
@@ -383,7 +383,7 @@ export default function StageContentAdminPage() {
                   <input value={draft.videoTitle} onChange={(e) => setField("videoTitle")(e.target.value)} />
                 </label>
                 <label className={styles.field}>
-                  <span>Duration (minutes)</span>
+                  <span>Duration (seconds)</span>
                   <input
                     type="number"
                     min={1}

@@ -71,14 +71,28 @@ export interface StageHelpVideo {
   title: string;
   durationMinutes: number;
   description: string;
-  /** Playable video source. Currently a shared placeholder until per-step videos are produced. */
+  /** Bundled step film or an admin-provided video. */
   url: string;
   /** Extra by-the-book guidance shown only to agents. */
   agentNotes?: string;
 }
 
-/** Shared placeholder until real per-step help videos are produced. */
+/** Older stage overrides may still reference this shared placeholder. */
 export const helpVideoPlaceholderUrl = "/videos/help-placeholder.mp4";
+
+export function formatVideoDuration(minutes: number): string {
+  const seconds = Math.round(minutes * 60);
+  if (seconds < 60) return `${seconds} sec`;
+  const remainder = seconds % 60;
+  return `${Math.floor(seconds / 60)} min${remainder ? ` ${remainder} sec` : ""}`;
+}
+
+/** Custom uploads must never inherit captions or artwork from a different film. */
+export function getStepVideoAssets(state: JourneyState, url: string) {
+  if (url !== stateMeta[state].helpVideo.url) return null;
+  const base = url.slice(0, -4);
+  return { poster: `${base}.jpg`, captions: `${base}.vtt` };
+}
 
 export interface StageHelpGuide {
   title: string;
@@ -175,11 +189,10 @@ export const stateMeta: Record<JourneyState, StageMeta> = {
       { title: "Upload proof of ownership", owner: "seller" },
     ],
     helpVideo: {
-      url: helpVideoPlaceholderUrl,
+      url: "/videos/seller/intake.mp4",
       title: "Getting started: your sale plan",
-      durationMinutes: 4,
-      description:
-        "What happens during intake, the information we collect, and how it shapes your agent shortlist.",
+      durationMinutes: 46 / 60,
+      description: "Check your property details, share your timing and price range, and prepare proof of ownership.",
       agentNotes:
         "Cover required disclosures, note-taking, and CRM record keeping so the file is audit-ready from day one.",
     },
@@ -235,11 +248,10 @@ export const stateMeta: Record<JourneyState, StageMeta> = {
       { title: "Appoint your preferred agent", owner: "seller" },
     ],
     helpVideo: {
-      url: helpVideoPlaceholderUrl,
+      url: "/videos/seller/agent_matching.mp4",
       title: "Choosing the right agent",
-      durationMinutes: 5,
-      description:
-        "What to look for in an agent interview, how to read local performance data, and the questions worth asking.",
+      durationMinutes: 45 / 60,
+      description: "Compare recent sales, costs and communication, then choose and confirm your agent in Settled.",
       agentNotes:
         "Fee transparency, conflict-of-interest disclosure, and presenting comparative market data fairly.",
     },
@@ -281,11 +293,10 @@ export const stateMeta: Record<JourneyState, StageMeta> = {
       { title: "Agree on the marketing plan and budget", owner: "agent" },
     ],
     helpVideo: {
-      url: helpVideoPlaceholderUrl,
+      url: "/videos/seller/agent_appointed.mp4",
       title: "Understanding your agency agreement",
-      durationMinutes: 6,
-      description:
-        "Plain-language walkthrough of commission, term, marketing spend, and how to exit if it isn't working.",
+      durationMinutes: 46 / 60,
+      description: "Ask about commission, advertising, exclusivity and exit terms before you sign.",
       agentNotes:
         "Cooling-off periods, commission disclosure, and the property information statements required in your state before signing.",
     },
@@ -345,11 +356,10 @@ export const stateMeta: Record<JourneyState, StageMeta> = {
       { title: "Approve marketing copy and photos", owner: "seller" },
     ],
     helpVideo: {
-      url: helpVideoPlaceholderUrl,
+      url: "/videos/seller/prep_in_progress.mp4",
       title: "Getting your home launch-ready",
-      durationMinutes: 7,
-      description:
-        "Styling, minor repairs, photography prep, and what buyers notice first — with before/after examples.",
+      durationMinutes: 50 / 60,
+      description: "Plan repairs and photography, gather paperwork and review the draft listing.",
       agentNotes:
         "Underquoting law, photography and access consent, and keeping a clean paper trail before you go live.",
     },
@@ -414,11 +424,10 @@ export const stateMeta: Record<JourneyState, StageMeta> = {
       { title: "Confirm inspection times", owner: "agent" },
     ],
     helpVideo: {
-      url: helpVideoPlaceholderUrl,
+      url: "/videos/seller/ready_for_listing.mp4",
       title: "Your final sign-off, explained",
-      durationMinutes: 3,
-      description:
-        "What you're approving in the final review — copy, photos, price guide — and how to request changes.",
+      durationMinutes: 48 / 60,
+      description: "Check the copy, photos and price guide, request corrections and confirm inspection access.",
       agentNotes: "Final price guide accuracy check and confirming disclosure documents are attached before launch.",
     },
     helpGuide: {
@@ -468,11 +477,10 @@ export const stateMeta: Record<JourneyState, StageMeta> = {
       { title: "Collect buyer feedback after each inspection", owner: "agent" },
     ],
     helpVideo: {
-      url: helpVideoPlaceholderUrl,
+      url: "/videos/seller/live_on_portals.mp4",
       title: "What happens once you're live",
-      durationMinutes: 6,
-      description:
-        "How inspections, enquiries, and buyer feedback typically flow during an active campaign — and what a good week looks like.",
+      durationMinutes: 45 / 60,
+      description: "Read your weekly campaign report and follow up on questions buyers ask at inspections.",
       agentNotes:
         "Fair trading obligations for presenting all offers to the seller and keeping a compliant record of enquiries.",
     },
@@ -523,11 +531,10 @@ export const stateMeta: Record<JourneyState, StageMeta> = {
       { title: "Instruct solicitor or conveyancer", owner: "seller" },
     ],
     helpVideo: {
-      url: helpVideoPlaceholderUrl,
+      url: "/videos/seller/under_offer.mp4",
       title: "Offers and contracts, step by step",
-      durationMinutes: 8,
-      description:
-        "What each contract condition means, typical timeframes to settlement, and how negotiations usually play out.",
+      durationMinutes: 48 / 60,
+      description: "Compare settlement dates, review conditions with your adviser and track deadlines.",
       agentNotes:
         "Cooling-off periods, special conditions, and finance clauses — what to check before a contract is signed.",
     },
@@ -577,10 +584,10 @@ export const stateMeta: Record<JourneyState, StageMeta> = {
       { title: "Hand over keys and property access", owner: "seller" },
     ],
     helpVideo: {
-      url: helpVideoPlaceholderUrl,
+      url: "/videos/seller/settled.mp4",
       title: "After settlement: what's next",
-      durationMinutes: 3,
-      description: "Key hand-over steps — keys, utilities, and final funds disbursement — once the sale completes.",
+      durationMinutes: 47 / 60,
+      description: "Check your funds, arrange the handover and find your sale history in Settled.",
       agentNotes: "What must be retained on file after settlement and for how long, per your state's requirements.",
     },
     helpGuide: {

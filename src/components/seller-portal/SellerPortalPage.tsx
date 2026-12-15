@@ -14,7 +14,8 @@ import {
   getRecommendedCandidate,
   isLocalToProperty,
   getVendorUrl,
-  helpVideoPlaceholderUrl,
+  formatVideoDuration,
+  getStepVideoAssets,
   helpGuidePlaceholderUrl,
   isForwardTransition,
   journeyStates,
@@ -324,7 +325,22 @@ export default function SellerPortalPage() {
   const canViewNext = viewIndex < totalStages - 1;
   const showAgentNotes = actor === "agent";
   const busy = isSubmitting || isCreatingListing || Boolean(uploadingDoc || savingTask);
-  const useOverview = viewMeta.helpVideo.url === helpVideoPlaceholderUrl;
+  const { helpVideo } = viewMeta;
+  const videoAssets = getStepVideoAssets(viewState, helpVideo.url);
+  const stepVideoRef = useRef<HTMLVideoElement>(null);
+
+  // Release pending media requests on step changes. A paused, detached video
+  // can otherwise keep a connection busy and delay later caption tracks.
+  useEffect(() => {
+    const player = stepVideoRef.current;
+    return () => {
+      if (player && !player.isConnected) {
+        player.removeAttribute("src");
+        player.load();
+      }
+    };
+  }, [viewState, helpVideo.url, isLoading]);
+
   const useChecklist = viewMeta.helpGuide.url === helpGuidePlaceholderUrl;
 
   // Done-state lives on the journey; the task list itself comes from configurable stage content.
@@ -979,22 +995,30 @@ export default function SellerPortalPage() {
                   <div className={styles.resourceMeta}>
                     <span className={styles.resourceType}>Video</span>
                     <span className={styles.resourceDuration}>
-                      {useOverview ? "40 sec" : `${viewMeta.helpVideo.durationMinutes} min`}
+                      {formatVideoDuration(helpVideo.durationMinutes)}
                     </span>
                   </div>
-                  <strong>{useOverview ? "Selling with Settled" : viewMeta.helpVideo.title}</strong>
+                  <strong>{helpVideo.title}</strong>
                   {/* key remounts the player so the poster frame resets when the step changes */}
                   <video
+                    aria-label={helpVideo.title}
                     className={styles.helpVideoPlayer}
                     controls
-                    key={viewState}
-                    preload="metadata"
-                    src={useOverview ? "/videos/seller-explainer.mp4" : viewMeta.helpVideo.url}
-                  />
-                  <p>{useOverview ? "An overview of the sale process and your selling options." : viewMeta.helpVideo.description}</p>
-                  {!useOverview && showAgentNotes && viewMeta.helpVideo.agentNotes ? (
+                    key={`${viewState}:${helpVideo.url}`}
+                    playsInline
+                    poster={videoAssets?.poster}
+                    preload={videoAssets ? "none" : "metadata"}
+                    ref={stepVideoRef}
+                    src={helpVideo.url}
+                  >
+                    {videoAssets && (
+                      <track kind="captions" label="English" srcLang="en" src={videoAssets.captions} />
+                    )}
+                  </video>
+                  <p>{helpVideo.description}</p>
+                  {showAgentNotes && helpVideo.agentNotes ? (
                     <p className={styles.agentNote}>
-                      <strong>For agents:</strong> {viewMeta.helpVideo.agentNotes}
+                      <strong>For agents:</strong> {helpVideo.agentNotes}
                     </p>
                   ) : null}
                 </div>

@@ -1,4 +1,5 @@
 import {
+  helpVideoPlaceholderUrl,
   journeyStates,
   stateMeta,
   type AssociatedService,
@@ -75,7 +76,11 @@ export async function loadStageContent(): Promise<StageContentPayload> {
 
   for (const state of journeyStates) {
     const override = overrides.get(state);
-    content[state] = override ? cloneMeta(override) : cloneMeta(stateMeta[state]);
+    const meta = cloneMeta(override ?? stateMeta[state]);
+    if (meta.helpVideo.url === helpVideoPlaceholderUrl) {
+      meta.helpVideo = { ...stateMeta[state].helpVideo, agentNotes: meta.helpVideo.agentNotes };
+    }
+    content[state] = meta;
   }
 
   return {

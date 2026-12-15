@@ -14,6 +14,8 @@ import {
   getRecommendedCandidate,
   isLocalToProperty,
   getVendorUrl,
+  helpVideoPlaceholderUrl,
+  helpGuidePlaceholderUrl,
   isForwardTransition,
   journeyStates,
   stateMeta,
@@ -260,6 +262,7 @@ export default function SellerPortalPage() {
   const [persistence, setPersistence] = useState<JourneyPersistence>("memory");
   const [actor, setActor] = useState<JourneyActor>("seller");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [savingTask, setSavingTask] = useState<string | null>(null);
   const [isCreatingListing, setIsCreatingListing] = useState(false);
   const [createdListingUrl, setCreatedListingUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -319,7 +322,10 @@ export default function SellerPortalPage() {
   const isViewingCurrent = viewState === journey.currentState;
   const canViewPrevious = viewIndex > 0;
   const canViewNext = viewIndex < totalStages - 1;
-  const showAgentNotes = actor !== "seller";
+  const showAgentNotes = actor === "agent";
+  const busy = isSubmitting || isCreatingListing || Boolean(uploadingDoc || savingTask);
+  const useOverview = viewMeta.helpVideo.url === helpVideoPlaceholderUrl;
+  const useChecklist = viewMeta.helpGuide.url === helpGuidePlaceholderUrl;
 
   // Done-state lives on the journey; the task list itself comes from configurable stage content.
   const doneByTask = new Map(
@@ -457,6 +463,27 @@ export default function SellerPortalPage() {
     }
   };
 
+  const handleTask = async (title: string, done: boolean) => {
+    setSavingTask(title);
+    setError(null);
+    try {
+      const response = await fetch("/api/seller-journey", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ journeyId: journey.id, state: viewState, actor, title, done }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(payload.message ?? "Unable to update task.");
+      }
+      setJourney(payload.journey);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Unable to update task.");
+    } finally {
+      setSavingTask(null);
+    }
+  };
+
   const handleCreateListing = async () => {
     setIsCreatingListing(true);
     setError(null);
@@ -577,6 +604,8 @@ export default function SellerPortalPage() {
                 {actors.map((item) => (
                   <button
                     key={item.value}
+                    aria-pressed={actor === item.value}
+                    disabled={busy}
                     className={`${styles.actorTab} ${actor === item.value ? styles.actorTabActive : ""}`}
                     onClick={() => handleActorChange(item.value)}
                     type="button"
@@ -591,7 +620,7 @@ export default function SellerPortalPage() {
               <form action="/api/demo/start" method="post">
                 <input name="role" type="hidden" value={actor} />
                 <input name="action" type="hidden" value="reset-to-intake" />
-                <button className={styles.restartButton} disabled={isLoading || isSubmitting || Boolean(uploadingDoc)} type="submit">
+                <button className={styles.restartButton} disabled={isLoading || busy} type="submit">
                   Reset journey to Step 1
                 </button>
               </form>
@@ -620,6 +649,7 @@ export default function SellerPortalPage() {
                   <button
                     aria-label={`View previous step: ${stageContent[journeyStates[viewIndex - 1]].label}`}
                     className={styles.statusNavButton}
+                    disabled={busy}
                     onClick={() => setViewState(journeyStates[viewIndex - 1])}
                     type="button"
                   >
@@ -636,6 +666,7 @@ export default function SellerPortalPage() {
                   <button
                     aria-label={`View next step: ${stageContent[journeyStates[viewIndex + 1]].label}`}
                     className={`${styles.statusNavButton} ${styles.statusNavNext}`}
+                    disabled={busy}
                     onClick={() => setViewState(journeyStates[viewIndex + 1])}
                     type="button"
                   >
@@ -657,7 +688,9 @@ export default function SellerPortalPage() {
               </div>
               <h1>{viewMeta.label}</h1>
               <p className={styles.statusExplainer}>
-                {(showAgentNotes && viewMeta.agentWhatHappensNow) || viewMeta.whatHappensNow}
+                {actor === "coordinator"
+                  ? viewMeta.summary
+                  : (showAgentNotes && viewMeta.agentWhatHappensNow) || viewMeta.whatHappensNow}
               </p>
 
               {actor === "seller" && viewIndex === 0 && <Explainer audience="seller" />}
@@ -703,7 +736,7 @@ export default function SellerPortalPage() {
                                 <span className={styles.confirmButtons}>
                                   <button
                                     className={styles.cancelButton}
-                                    disabled={isSubmitting}
+                                    disabled={busy}
                                     onClick={() => setConfirmingAgentId(null)}
                                     type="button"
                                   >
@@ -712,7 +745,7 @@ export default function SellerPortalPage() {
                                   <button
                                     className={`${styles.appointButton} ${styles.recommended}`}
                                     data-recommended="true"
-                                    disabled={isSubmitting}
+                                    disabled={busy}
                                     onClick={() => handleAction("agent_appointed", candidate.id)}
                                     ref={confirmButtonRef}
                                     type="button"
@@ -725,6 +758,7 @@ export default function SellerPortalPage() {
                               <button
                                 className={`${styles.appointButton} ${highlightAppoint ? styles.recommended : ""}`}
                                 data-recommended={highlightAppoint ? "true" : undefined}
+                                disabled={busy}
                                 onClick={() => setConfirmingAgentId(candidate.id)}
                                 type="button"
                               >
@@ -741,7 +775,7 @@ export default function SellerPortalPage() {
                         key={`${actor}-${action.to}`}
                         className={`${styles.actionButton} ${index === 0 ? styles.recommended : ""}`}
                         data-recommended={index === 0 ? "true" : undefined}
-                        disabled={isSubmitting}
+                        disabled={busy}
                         onClick={() => handleAction(action.to)}
                         type="button"
                       >
@@ -764,6 +798,7 @@ export default function SellerPortalPage() {
                             <button
                               className={`${styles.waitingSwitch} ${styles.recommended}`}
                               data-recommended="true"
+                              disabled={busy}
                               onClick={() => handleActorChange(nextMove.actor)}
                               type="button"
                             >
@@ -784,7 +819,7 @@ export default function SellerPortalPage() {
                     <button
                       key={`${actor}-${action.to}`}
                       className={styles.secondaryAction}
-                      disabled={isSubmitting}
+                      disabled={busy}
                       onClick={() => handleAction(action.to)}
                       type="button"
                     >
@@ -792,11 +827,11 @@ export default function SellerPortalPage() {
                     </button>
                   ))}
 
-                  {journey.currentState === "ready_for_listing" ||
-                  journey.currentState === "live_on_portals" ? (
+                  {!createdListingUrl &&
+                  (journey.currentState === "ready_for_listing" || journey.currentState === "live_on_portals") ? (
                     <button
                       className={styles.actionButton}
-                      disabled={isCreatingListing}
+                      disabled={busy}
                       onClick={handleCreateListing}
                       type="button"
                     >
@@ -839,8 +874,8 @@ export default function SellerPortalPage() {
               <div className={styles.panelHeading}>
                 <h2>Checklist for this step</h2>
                 {viewChecklist.length > 0 ? (
-                  <span className={styles.panelMeta}>
-                    {viewDoneCount} of {viewChecklist.length} done
+                  <span className={styles.panelMeta} role="status">
+                    {savingTask ? "Saving..." : `${viewDoneCount} of ${viewChecklist.length} done`}
                   </span>
                 ) : null}
               </div>
@@ -848,7 +883,20 @@ export default function SellerPortalPage() {
                 <div className={styles.checklist}>
                   {viewChecklist.map((item) => (
                     <div key={item.title} className={styles.checklistItem}>
-                      <span className={`${styles.dot} ${item.done ? styles.dotDone : ""}`} />
+                      {isViewingCurrent && item.owner === actor ? (
+                        <input
+                          type="checkbox"
+                          className={styles.taskCheck}
+                          aria-label={item.title}
+                          checked={savingTask === item.title ? !item.done : item.done}
+                          disabled={busy}
+                          onChange={(event) => handleTask(item.title, event.target.checked)}
+                        />
+                      ) : (
+                        <span className={`${styles.dot} ${item.done ? styles.dotDone : ""}`}>
+                          <span className="visually-hidden">{item.done ? "Done" : "Pending"}</span>
+                        </span>
+                      )}
                       <div>
                         <strong>{item.title}</strong>
                         <TaskOwner actor={actor} owner={item.owner} />
@@ -872,21 +920,6 @@ export default function SellerPortalPage() {
                       const isUploading = uploadingDoc === key;
                       const docError = docErrors[key];
 
-                      if (!isViewingCurrent) {
-                        return (
-                          <div className={styles.uploadItem} key={doc}>
-                            <div>
-                              <strong>{doc}</strong>
-                              {uploaded ? (
-                                <span className={styles.uploadDone}>Uploaded: {uploaded.fileName}</span>
-                              ) : (
-                                <span className={styles.uploadPending}>Not uploaded yet</span>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      }
-
                       return (
                         <div className={styles.uploadItem} key={doc}>
                           <div>
@@ -894,7 +927,12 @@ export default function SellerPortalPage() {
                             {uploaded ? (
                               <span className={styles.uploadDone}>
                                 Uploaded:{" "}
-                                <a href={uploaded.url} rel="noreferrer" target="_blank">
+                                <a
+                                  href={uploaded.url}
+                                  download={uploaded.url.startsWith("data:") ? uploaded.fileName : undefined}
+                                  rel="noreferrer"
+                                  target="_blank"
+                                >
                                   {uploaded.fileName}
                                 </a>
                               </span>
@@ -903,22 +941,25 @@ export default function SellerPortalPage() {
                             )}
                             {docError ? <span className={styles.uploadError}>{docError}</span> : null}
                           </div>
-                          <label className={styles.uploadButton}>
-                            {isUploading ? "Uploading..." : uploaded ? "Replace" : "Upload"}
-                            <input
-                              accept="application/pdf,image/*"
-                              disabled={isUploading}
-                              onChange={(event) => {
-                                const file = event.target.files?.[0];
-                                event.target.value = "";
-                                if (file) {
-                                  void handleDocSelected(doc, file);
-                                }
-                              }}
-                              style={{ display: "none" }}
-                              type="file"
-                            />
-                          </label>
+                          {isViewingCurrent && (
+                            <label className={styles.uploadButton}>
+                              {isUploading ? "Uploading..." : uploaded ? "Replace" : "Upload"}
+                              <input
+                                accept="application/pdf,image/*"
+                                disabled={busy}
+                                onChange={(event) => {
+                                  const file = event.target.files?.[0];
+                                  event.target.value = "";
+                                  if (file) {
+                                    void handleDocSelected(doc, file);
+                                  }
+                                }}
+                                className="visually-hidden"
+                                aria-label={doc}
+                                type="file"
+                              />
+                            </label>
+                          )}
                         </div>
                       );
                     })}
@@ -938,20 +979,20 @@ export default function SellerPortalPage() {
                   <div className={styles.resourceMeta}>
                     <span className={styles.resourceType}>Video</span>
                     <span className={styles.resourceDuration}>
-                      {viewMeta.helpVideo.durationMinutes} min
+                      {useOverview ? "40 sec" : `${viewMeta.helpVideo.durationMinutes} min`}
                     </span>
                   </div>
-                  <strong>{viewMeta.helpVideo.title}</strong>
+                  <strong>{useOverview ? "Selling with Settled" : viewMeta.helpVideo.title}</strong>
                   {/* key remounts the player so the poster frame resets when the step changes */}
                   <video
                     className={styles.helpVideoPlayer}
                     controls
                     key={viewState}
                     preload="metadata"
-                    src={viewMeta.helpVideo.url}
+                    src={useOverview ? "/videos/seller-explainer.mp4" : viewMeta.helpVideo.url}
                   />
-                  <p>{viewMeta.helpVideo.description}</p>
-                  {showAgentNotes && viewMeta.helpVideo.agentNotes ? (
+                  <p>{useOverview ? "An overview of the sale process and your selling options." : viewMeta.helpVideo.description}</p>
+                  {!useOverview && showAgentNotes && viewMeta.helpVideo.agentNotes ? (
                     <p className={styles.agentNote}>
                       <strong>For agents:</strong> {viewMeta.helpVideo.agentNotes}
                     </p>
@@ -963,14 +1004,24 @@ export default function SellerPortalPage() {
                   </div>
                   <strong>{viewMeta.helpGuide.title}</strong>
                   <p>{viewMeta.helpGuide.description}</p>
-                  <a
-                    className={styles.guideLink}
-                    href={viewMeta.helpGuide.url}
-                    rel="noreferrer"
-                    target="_blank"
-                  >
-                    Open guide (PDF)
-                  </a>
+                  {useChecklist ? (
+                    <details className={styles.stepGuide}>
+                      <summary>Open step guide</summary>
+                      <p>{viewMeta.summary}</p>
+                      <ol>
+                        {viewMeta.checklist.map((task) => (
+                          <li key={task.title}><strong>{actorLabels[task.owner]}</strong> &middot; {task.title}</li>
+                        ))}
+                      </ol>
+                      {viewMeta.documentsNeeded.length > 0 && (
+                        <p>Documents to prepare &middot; {viewMeta.documentsNeeded.join(", ")}</p>
+                      )}
+                    </details>
+                  ) : (
+                    <a className={styles.guideLink} href={viewMeta.helpGuide.url} rel="noreferrer" target="_blank">
+                      Open guide (PDF)
+                    </a>
+                  )}
                   {showAgentNotes && viewMeta.helpGuide.agentNotes ? (
                     <p className={styles.agentNote}>
                       <strong>For agents:</strong> {viewMeta.helpGuide.agentNotes}
@@ -997,14 +1048,14 @@ export default function SellerPortalPage() {
                       <span className={styles.serviceCost}>{service.typicalCost}</span>
                       <div className={styles.vendorList}>
                         {service.vendors.map((vendor) => (
-                          <Link className={styles.vendorItem} href={getVendorUrl(vendor)} key={vendor.id}>
+                          <Link className={styles.vendorItem} href={getVendorUrl(vendor, actor)} key={vendor.id}>
                             <div>
                               <strong>{vendor.name}</strong>
                               <p>{vendor.blurb}</p>
                             </div>
                             <span className={styles.vendorAction}>
                               <span className={styles.rating}>{vendor.rating.toFixed(1)}</span>
-                              View &amp; enquire ›
+                              View vendor ›
                             </span>
                           </Link>
                         ))}
@@ -1046,7 +1097,7 @@ export default function SellerPortalPage() {
                   {[...journey.timeline].reverse().map((entry) => (
                     <div key={`${entry.at}-${entry.to}`} className={styles.timelineItem}>
                       <span className={styles.timelineMeta}>
-                        {formatTimelineAt(entry.at)} &middot; {entry.actor}
+                        {formatTimelineAt(entry.at)} &middot; {actorLabels[entry.actor]}
                       </span>
                       <strong>{stageContent[entry.to].label}</strong>
                       <p>{entry.note}</p>
@@ -1122,8 +1173,12 @@ export default function SellerPortalPage() {
 
             <p className={styles.footerNote}>
               Viewing as <strong>{actorLabels[actor]}</strong> &middot; <Link href="/">Choose a side</Link>{" "}
-              &middot; <Link href="/admin/stage-content">Content editor</Link> &middot;{" "}
-              <Link href="/admin/seller-journey">Journey admin</Link>
+              {isDemo || sessionUser?.role === "admin" ? (
+                <>
+                  &middot; <Link href="/admin/stage-content">Content editor</Link> &middot;{" "}
+                  <Link href="/admin/seller-journey">Journey admin</Link>
+                </>
+              ) : null}
               {isDemo ? null : <> &middot; Data source: {persistence}</>}
             </p>
           </>

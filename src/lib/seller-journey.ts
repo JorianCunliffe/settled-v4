@@ -110,8 +110,12 @@ export interface ServiceVendor {
 }
 
 /** Resolves a vendor's link, falling back to the internal stub profile page. */
-export function getVendorUrl(vendor: ServiceVendor): string {
-  return vendor.url ?? `/vendors/${vendor.id}`;
+export function getVendorUrl(vendor: ServiceVendor, actor?: JourneyActor): string {
+  const url = vendor.url ?? `/vendors/${vendor.id}`;
+  if (!actor || !url.startsWith("/vendors/")) return url;
+  const target = new URL(url, "https://settled360.com");
+  target.searchParams.set("role", actor);
+  return target.pathname + target.search + target.hash;
 }
 
 export interface AssociatedService {
@@ -923,6 +927,10 @@ export function transitionJourney(params: {
   return {
     ...journey,
     currentState: to,
+    // Reopened steps need fresh confirmation, including any previously completed tasks.
+    checklist: journey.checklist.map((item) =>
+      item.state === to ? { ...item, done: false } : item,
+    ),
     appointedAgentId,
     timeline: [
       ...journey.timeline,

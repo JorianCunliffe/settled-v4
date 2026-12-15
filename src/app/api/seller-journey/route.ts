@@ -4,7 +4,10 @@ import {
   getJourneyPersistenceMode,
   loadJourney,
   transitionStoredJourney,
+  setStoredTask,
 } from "@/lib/seller-journey-db";
+import { isJourneyState, loadStageContent } from "@/lib/stage-content-db";
+import { isDemoMode, sessionCookieName, verifySessionToken } from "@/lib/session";
 
 export async function GET(request: NextRequest) {
   try {
@@ -67,6 +70,44 @@ export async function POST(request: NextRequest) {
           error instanceof Error ? error.message : "Unable to transition journey.",
       },
       { status: 400 },
+    );
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body.journeyId !== "string" || !isJourneyState(body.state) ||
+      typeof body.title !== "string" || typeof body.done !== "boolean") {
+    return NextResponse.json({ message: "Invalid checklist update." }, { status: 400 });
+  }
+
+  if (!isDemoMode()) {
+    const token = request.cookies.get(sessionCookieName)?.value;
+    const user = token && await verifySessionToken(token);
+    if (!user || (process.env.NEXT_PUBLIC_ROLE_SWITCHER === "false" && user.role !== body.actor)) {
+      return NextResponse.json({ message: "Sign in as the task owner." }, { status: 403 });
+    }
+  }
+
+  const { content } = await loadStageContent();
+  const state: JourneyState = body.state;
+  const task = content[state].checklist.find((item) => item.title === body.title);
+  if (!task || task.owner !== body.actor) {
+    return NextResponse.json({ message: "Only the task owner can update this task." }, { status: 403 });
+  }
+
+  try {
+    return NextResponse.json(await setStoredTask({
+      journeyId: body.journeyId,
+      state,
+      title: task.title,
+      actor: task.owner,
+      done: body.done,
+    }));
+  } catch (error) {
+    return NextResponse.json(
+      { message: error instanceof Error ? error.message : "Unable to update task." },
+      { status: 409 },
     );
   }
 }

@@ -278,6 +278,7 @@ async function seedJourney(client: PoolClient, seeded: SellerJourney = cloneSamp
 async function fetchJourneyById(
   client: PoolClient,
   journeyId: string,
+  lockForUpdate = false,
 ): Promise<SellerJourney | null> {
   const journeyResult = await client.query<JourneyRow>(
     `
@@ -292,6 +293,7 @@ async function fetchJourneyById(
         appointed_agent_id
       FROM seller_journeys
       WHERE id = $1
+      ${lockForUpdate ? "FOR UPDATE" : ""}
     `,
     [journeyId],
   );
@@ -427,21 +429,41 @@ export async function transitionStoredJourney(params: {
   note?: string;
   to: JourneyState;
   agentId?: string;
-}): Promise<{
+}) {
+  return updateStoredJourney(params.journeyId, (journey) => transitionJourney({ ...params, journey }));
+}
+
+export function setStoredTask(params: {
+  journeyId: string;
+  state: JourneyState;
+  title: string;
+  actor: JourneyActor;
+  done: boolean;
+}) {
+  return updateStoredJourney(params.journeyId, (journey) => {
+    const { state, title, actor, done } = params;
+    if (journey.id !== params.journeyId || journey.currentState !== state) {
+      throw new Error("The sale has moved on. Refresh to see the current step.");
+    }
+
+    const checklist = journey.checklist.filter((task) => task.state !== state || task.title !== title);
+    checklist.push({ state, title, owner: actor, done });
+    return { ...journey, checklist };
+  });
+}
+
+// Serialise changes to the same sale before reading its current step and checklist.
+async function updateStoredJourney(
+  journeyId: string | undefined,
+  update: (journey: SellerJourney) => SellerJourney,
+): Promise<{
   journey: SellerJourney;
   persistence: JourneyPersistence;
 }> {
   const pool = getPool();
 
   if (!pool) {
-    const journey = transitionJourney({
-      journey: loadMemoryJourney(params.journeyId),
-      actor: params.actor,
-      to: params.to,
-      note: params.note,
-      agentId: params.agentId,
-    });
-
+    const journey = update(loadMemoryJourney(journeyId));
     saveMemoryJourney(journey);
 
     return { journey, persistence: "memory" };
@@ -453,25 +475,19 @@ export async function transitionStoredJourney(params: {
     await ensureSchema(client);
     await client.query("BEGIN");
 
-    const seededId = params.journeyId ?? cloneSampleJourney().id;
-    let currentJourney = await fetchJourneyById(client, seededId);
+    const seededId = journeyId ?? cloneSampleJourney().id;
+    let currentJourney = await fetchJourneyById(client, seededId, true);
 
     if (!currentJourney) {
       await seedJourney(client);
-      currentJourney = await fetchJourneyById(client, cloneSampleJourney().id);
+      currentJourney = await fetchJourneyById(client, cloneSampleJourney().id, true);
     }
 
     if (!currentJourney) {
       throw new Error("Unable to load the seller journey.");
     }
 
-    const nextJourney = transitionJourney({
-      journey: currentJourney,
-      actor: params.actor,
-      to: params.to,
-      note: params.note,
-      agentId: params.agentId,
-    });
+    const nextJourney = update(currentJourney);
 
     await client.query(
       `
@@ -499,8 +515,10 @@ export async function transitionStoredJourney(params: {
       ],
     );
 
-    const latestEntry = nextJourney.timeline[nextJourney.timeline.length - 1];
-    await persistTimelineEntry(client, nextJourney.id, latestEntry);
+    if (nextJourney.timeline.length > currentJourney.timeline.length) {
+      const latestEntry = nextJourney.timeline[nextJourney.timeline.length - 1];
+      await persistTimelineEntry(client, nextJourney.id, latestEntry);
+    }
 
     await client.query("COMMIT");
 
@@ -558,11 +576,11 @@ export async function setStoredJourneyState(params: {
     await client.query("BEGIN");
 
     const seededId = params.journeyId ?? cloneSampleJourney().id;
-    let currentJourney = await fetchJourneyById(client, seededId);
+    let currentJourney = await fetchJourneyById(client, seededId, true);
 
     if (!currentJourney) {
       await seedJourney(client);
-      currentJourney = await fetchJourneyById(client, cloneSampleJourney().id);
+      currentJourney = await fetchJourneyById(client, cloneSampleJourney().id, true);
     }
 
     if (!currentJourney) {
@@ -654,11 +672,11 @@ export async function addStoredJourneyDocument(params: {
     await client.query("BEGIN");
 
     const seededId = params.journeyId ?? cloneSampleJourney().id;
-    let currentJourney = await fetchJourneyById(client, seededId);
+    let currentJourney = await fetchJourneyById(client, seededId, true);
 
     if (!currentJourney) {
       await seedJourney(client);
-      currentJourney = await fetchJourneyById(client, cloneSampleJourney().id);
+      currentJourney = await fetchJourneyById(client, cloneSampleJourney().id, true);
     }
 
     if (!currentJourney) {

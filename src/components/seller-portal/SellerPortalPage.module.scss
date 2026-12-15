@@ -221,6 +221,8 @@
 }
 
 .uploadItem > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: grid;
   gap: 4px;
 }
@@ -243,6 +245,8 @@
   color: #8b2e3a;
   font-size: 0.85rem;
 }
+
+.uploadButton:focus-within { outline: 3px solid #397fb2; }
 
 .uploadButton {
   background: #153a35;
@@ -355,6 +359,21 @@
   display: grid;
   gap: 12px;
   grid-template-columns: 20px 1fr;
+}
+
+.taskCheck {
+  accent-color: #153a35;
+  cursor: pointer;
+  height: 20px;
+  margin: 2px 0 0;
+  width: 20px;
+}
+
+.stepGuide {
+  margin-top: 12px;
+  summary { color: #153a35; cursor: pointer; font-weight: 700; }
+  p, ol { margin-top: 10px; }
+  ol { padding-left: 20px; }
 }
 
 .dot {

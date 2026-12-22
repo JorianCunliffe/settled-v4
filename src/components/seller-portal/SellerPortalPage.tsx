@@ -654,6 +654,7 @@ export default function SellerPortalPage() {
           </div>
         </header>
         <nav className={styles.serviceLinks} aria-label="Property services">
+          <Link href="/dashboard">Campaign dashboard ↗</Link>
           <Link href="/reports">Property reports ↗</Link>
           <Link href="/services">Signatures &amp; approvals ↗</Link>
           <Link href="/services?stage=identity">Identity checks ↗</Link>

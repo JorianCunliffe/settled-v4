@@ -201,7 +201,7 @@ export default function SignInPage({ demo, from }: { demo: boolean; from?: strin
             <SettledLogo priority width={160} height={80} />
           </div>
           <h1>Sign in to Settled</h1>
-          <p className={styles.subtitle}>{from === "/reports" ? "Preview property reports with a private demo session." : "Explore a sample sale as the demo seller."}</p>
+          <p className={styles.subtitle}>{from?.startsWith("/dashboard") ? "Explore the campaign dashboards in a private demo. All mail stays inside Settled." : from === "/reports" ? "Preview property reports with a private demo session." : "Explore a sample sale as the demo seller."}</p>
           <form className={styles.form} action={"/api/auth/demo?from=" + encodeURIComponent(from || "/sell")} method="post">
             <button className={styles.submit} type="submit">Get me in</button>
           </form>

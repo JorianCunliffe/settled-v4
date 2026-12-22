@@ -27,6 +27,7 @@ export function Shell({
           >
             Sale services
           </Link>
+          <Link href="/dashboard">Dashboard</Link>
           <Link href="/sell">Sale plan ↗</Link>
         </nav>
       </header>

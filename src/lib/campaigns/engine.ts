@@ -1,0 +1,638 @@
+import { randomUUID as uid } from "node:crypto";
+import {
+  buildDemoJourney,
+  getAvailableTransitions,
+  stateMeta,
+  transitionJourney,
+  type JourneyActor,
+} from "../seller-journey";
+import {
+  aggregate,
+  channels,
+  dates,
+  measures,
+  metrics,
+  money,
+  type Book,
+  type Campaign,
+  type Dashboard,
+  type Mail,
+  type Party,
+  type Role,
+  type Stats,
+} from "./model";
+import { extract } from "./extract";
+export type Actor = {
+  role: Role;
+  demo: boolean;
+  scope: string;
+  id: string;
+};
+export type Input = Record<string, unknown>;
+export class Invalid extends Error {
+  constructor(
+    message: string,
+    public status = 400,
+  ) {
+    super(message);
+  }
+}
+export function check(
+  value: unknown,
+  message = "That action is unavailable.",
+  status = 400,
+): asserts value {
+  if (!value) throw new Invalid(message, status);
+}
+function str(input: Input, key: string, max = 120, optional = false) {
+  const v = input[key];
+  if (optional && (v == null || v === "")) return "";
+  check(
+    typeof v === "string" && v.trim() && v.length <= max && !v.includes("\0"),
+    "Check " + key + ".",
+  );
+  return v.trim();
+}
+function num(input: Input, key: string, min = 0, max = 1000000000) {
+  const value = input[key];
+  check(
+    (typeof value === "number" ||
+      (typeof value === "string" && /^\d+$/.test(value))) &&
+      Number.isSafeInteger(+value) &&
+      +value >= min &&
+      +value <= max,
+    "Check " + key + ".",
+  );
+  return +value;
+}
+function email(input: Input) {
+  const value = str(input, "email", 200).toLowerCase();
+  check(
+    /^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(value),
+    "Check the contact email.",
+  );
+  return value;
+}
+function event(s: Campaign, at: string, actor: Role, action: string) {
+  s.last = at;
+  s.history.push({ at, actor, action });
+}
+function post(
+  s: Campaign,
+  at: string,
+  from: Mail["from"],
+  to: Party,
+  subject: string,
+  body: string,
+  relay: boolean,
+  remoteId?: string,
+) {
+  const stage = s.journey.currentState;
+  check(s.mail.length < 1000, "This mailbox is full.");
+  const message: Mail = {
+    id: uid(),
+    from,
+    to,
+    at,
+    subject,
+    body,
+    stage,
+    facts: extract(stage, body),
+    delivery: relay && s.contactApproved ? "Queued" : "Delivered in app",
+    ...(remoteId ? { remoteId } : {}),
+  };
+  s.mail.push(message);
+  return message;
+}
+function combinedReport(s: Campaign) {
+  const m = metrics(s);
+  return [
+    m.sources.length
+      ? `Views: ${m.views}; Clicks: ${m.clicks}; Saves: ${m.saves}; Enquiries: ${m.enquiries}; Bookings: ${m.bookings}`
+      : "No portal figures reported yet.",
+    `Parties: ${m.parties}; Offers: ${m.offers}`,
+  ].join("\n");
+}
+export function tick(s: Campaign, at: string, relay: boolean) {
+  if (
+    s.journey.currentState !== "live_on_portals" ||
+    !s.nextCheck ||
+    s.nextCheck > at
+  )
+    return;
+  // Send a single catch-up if the scheduler has been offline for multiple weeks.
+  const due = relay ? at : s.nextCheck;
+  post(
+    s,
+    due,
+    "system",
+    "agent",
+    "Campaign performance check",
+    "Please send the seller an update on enquiries, inspections, buyer feedback, offers and next steps within 48 hours.\n" +
+      combinedReport(s),
+    relay,
+  );
+  if (s.nextCheck !== s.journey.timeline[s.journey.timeline.length - 1].at) {
+    for (const party of ["agent", "seller"] as const)
+      post(
+        s,
+        due,
+        "system",
+        party,
+        "Weekly campaign summary",
+        combinedReport(s) +
+          "\n" +
+          (s.opens.filter((o) => o.reported).slice(-1)[0]?.feedback ||
+            "Awaiting inspection feedback."),
+        relay,
+      );
+  }
+  do {
+    s.nextCheck = dates(s.nextCheck, 168);
+  } while (s.nextCheck <= at);
+}
+export function communicate(
+  s: Campaign,
+  at: string,
+  from: Party,
+  subject: string,
+  body: string,
+  relay: boolean,
+  remoteId?: string,
+) {
+  check(!/[\r\n]/.test(subject), "Invalid subject.");
+  const message = post(
+    s,
+    at,
+    from,
+    from === "seller" ? "agent" : "seller",
+    subject,
+    body,
+    relay,
+    remoteId,
+  );
+  // A labelled agent reply can satisfy one outstanding inspection. No fuzzy matching.
+  if (from === "agent" && message.stage === "live_on_portals") {
+    const waiting = s.opens.filter((o) => !o.reported);
+    const f = message.facts.fields;
+    if (
+      waiting.length === 1 &&
+      /^\d{1,4}$/.test(f.Parties) &&
+      /^\d{1,4}$/.test(f.Offers) &&
+      f.Feedback
+    ) {
+      Object.assign(waiting[0], {
+        reported: at,
+        parties: +f.Parties,
+        offers: +f.Offers,
+        feedback: f.Feedback,
+      });
+    }
+  }
+  event(
+    s,
+    at,
+    from,
+    remoteId ? "Received by email · " + subject : "Sent · " + subject,
+  );
+  return message;
+}
+function visible(b: Book, a: Actor) {
+  const { role, id, demo, scope } = a;
+  if (role === "owner")
+    return b.sales.filter((s) => s.org === scope && s.verified);
+  if (role === "agent")
+    return b.sales.filter((s) =>
+      demo
+        ? s.agent === scope
+        : b.agents.some((x) => x.id === s.agent && x.userId === id),
+    );
+  if (role === "seller")
+    return b.sales.filter((s) => (demo ? s.id === scope : s.sellerId === id));
+  return b.sales;
+}
+export function view(
+  b: Book,
+  a: Actor,
+  relay: boolean,
+  ai: boolean,
+): Dashboard {
+  const asOf = b.asOf || new Date().toISOString();
+  const data = visible(b, a);
+  const staff = a.role === "admin" || a.role === "coordinator";
+  const owner = a.role === "owner";
+  const people = !a.demo
+    ? []
+    : a.role === "seller"
+      ? b.sales.map((s) => ({ id: s.id, name: s.journey.sellerName }))
+      : a.role === "agent"
+        ? b.agents.map(({ id, name }) => ({ id, name }))
+        : owner
+          ? b.groups.map(({ id, name }) => ({ id, name }))
+          : [];
+  const groups = owner ? b.groups.filter((g) => g.id === a.scope) : b.groups;
+  const summaryFor = (rows: Campaign[]) => {
+    const result = aggregate(rows, asOf);
+    if (owner) result.fees = 0;
+    return result;
+  };
+  const partners =
+    staff || owner
+      ? groups.map((g) => ({
+          ...g,
+          summary: summaryFor(data.filter((s) => s.org === g.id && s.verified)),
+        }))
+      : [];
+  const sales = owner
+    ? []
+    : staff
+      ? data
+      : data.map((s) => ({
+          ...s,
+          member: "",
+          sellerId: "",
+          contact: "",
+          sold: s.sold ? { ...s.sold, fee: 0, benefit: 0, rate: 0 } : undefined,
+          mail: s.mail
+            .filter((m) => m.from === a.role || m.to === a.role)
+            .map((m) => ({ ...m, remoteId: undefined })),
+        }));
+  return {
+    version: b.version,
+    asOf,
+    demo: a.demo,
+    role: a.role,
+    scope: a.scope,
+    people,
+    groups,
+    partners,
+    sales,
+    summary: summaryFor(owner ? data : sales),
+    relay,
+    ai,
+    agents: owner
+      ? []
+      : staff
+        ? b.agents
+        : b.agents
+            .filter(
+              (x) => a.role === "seller" || data.some((s) => s.agent === x.id),
+            )
+            .map((x) => ({ ...x, email: "", phone: "", userId: "" })),
+  };
+}
+export function mutate(
+  b: Book,
+  a: Actor,
+  p: Input,
+  relay: boolean,
+  domain: string,
+) {
+  const { role, demo } = a;
+  const staff = role === "coordinator" || role === "admin";
+  const allow = (ok: boolean) =>
+    check(ok, "This role cannot perform that action.", 403);
+  check(
+    p.version === String(b.version),
+    "The dashboard changed. Refresh before saving.",
+    409,
+  );
+  const kind = p.kind;
+  b.version++;
+  if (kind === "group") {
+    allow(role === "admin");
+    const name = str(p, "name");
+    check(
+      b.groups.length < 100 &&
+        !b.groups.some((g) => g.name.toLowerCase() === name.toLowerCase()),
+      "Check the organisation name.",
+    );
+    b.groups.push({ id: uid(), name, rate: num(p, "rate", 0, 100) });
+    return;
+  }
+  if (kind === "agent") {
+    allow(role === "admin");
+    const contact = email(p);
+    const userId = demo ? uid() : str(p, "userId");
+    check(
+      b.agents.length < 200 &&
+        !b.agents.some((g) => g.email === contact || g.userId === userId),
+      "Check the agent email and account.",
+    );
+    b.agents.push({
+      id: uid(),
+      name: str(p, "name"),
+      agency: str(p, "agency"),
+      suburb: str(p, "suburb"),
+      specialty: str(p, "specialty"),
+      email: contact,
+      phone: str(p, "phone", 30),
+      userId,
+    });
+    return;
+  }
+  const at = demo
+    ? new Date(str(p, "at", 32) + "+10:00").toISOString()
+    : new Date().toISOString();
+  check(
+    !demo || (at >= "2000" && at < "2100"),
+    "Choose a valid Brisbane date.",
+  );
+  if (demo && (!b.asOf || b.asOf < at)) b.asOf = at;
+  if (kind === "clock") {
+    allow(demo && role === "admin");
+    check(at === b.asOf, "The portfolio clock can only advance.");
+    for (const s of b.sales) tick(s, at, false);
+    return;
+  }
+  if (kind === "start") {
+    allow(role === "seller");
+    const id = uid();
+    const group = b.groups.find((g) => g.id === p.org);
+    const agent = b.agents.find((g) => g.id === p.agent);
+    check(agent && b.sales.length < 200, "Select an agent.");
+    const j = buildDemoJourney("intake");
+    j.id = id;
+    j.sellerName = str(p, "name");
+    j.propertyAddress = str(p, "address");
+    j.targetPrice = money(num(p, "target", 1));
+    j.appointedAgentId = null;
+    j.documents = [];
+    j.agentCandidates = [
+      {
+        id: agent.id,
+        name: agent.name,
+        suburb: agent.suburb,
+        specialty: agent.specialty,
+        rating: 0,
+      },
+    ];
+    j.timeline = [
+      { at, actor: "seller", from: null, to: "intake", note: "Sale opened" },
+    ];
+    check(
+      !b.sales.some(
+        (s) =>
+          s.journey.propertyAddress.toLowerCase() ===
+            j.propertyAddress.toLowerCase() && !s.sold,
+      ),
+      "This property already has an open sale.",
+    );
+    const alias = (party: Party) => party + "." + id + "@" + domain;
+    const sale: Campaign = {
+      id,
+      journey: j,
+      agent: agent.id,
+      org: group?.id || "",
+      member: group ? str(p, "member", 40) : "",
+      verified: false,
+      reports: 0,
+      sellerId: demo ? uid() : a.id,
+      contact: email(p),
+      aliases: { seller: alias("seller"), agent: alias("agent") },
+      description: str(p, "description", 200),
+      last: at,
+      note: "",
+      history: [],
+      mail: [],
+      stats: [],
+      opens: [],
+      offers: [],
+    };
+    event(sale, at, role, "Started the sale and nominated " + agent.name);
+    b.sales.push(sale);
+    return id;
+  }
+  const s = visible(b, a).find((x) => x.id === p.id);
+  check(s && role !== "owner", "Sale unavailable.", 403);
+  check(
+    at >= s.last && (!s.mail.length || at >= s.mail[s.mail.length - 1].at),
+    "Choose a time after the last activity.",
+  );
+  tick(s, at, relay);
+  const j = s.journey;
+  const stage = j.currentState;
+  const live = stage === "live_on_portals";
+  if (kind === "approveContact") {
+    allow(!demo && staff && !s.contactApproved);
+    s.contactApproved = true;
+    event(s, at, role, "Verified seller contact for email relay");
+  } else if (kind === "verify") {
+    allow(staff && !!s.org && !s.verified && !s.sold);
+    check(
+      !b.sales.some(
+        (x) =>
+          x.org === s.org &&
+          x.member === s.member &&
+          x.verified &&
+          x.contact !== s.contact,
+      ),
+      "Member already linked to another account.",
+    );
+    s.verified = true;
+    s.verifiedAt = at;
+    s.reports = num(p, "reports", 0, 100);
+    event(
+      s,
+      at,
+      role,
+      "Membership confirmed · " + s.reports + " property reports recorded",
+    );
+  } else if (kind === "mail") {
+    check(
+      role === "seller" || role === "agent",
+      "Use a participant mailbox.",
+      403,
+    );
+    communicate(
+      s,
+      at,
+      role,
+      str(p, "subject", 150),
+      str(p, "body", 4000),
+      relay,
+    );
+  } else if (kind === "task") {
+    const tasks = j.checklist.filter(
+      (t) =>
+        t.state === stage &&
+        t.owner === role &&
+        !t.done &&
+        (p.title === t.title || p.title === "all"),
+    );
+    allow(tasks.length > 0);
+    for (const t of tasks) {
+      if (live && t.owner === "agent")
+        check(
+          s.opens.length && s.opens.every((o) => o.reported),
+          "Send the seller an inspection update first.",
+        );
+      t.done = true;
+      event(s, at, role, t.title);
+    }
+    if (s.sold && j.checklist.every((t) => t.state !== "settled" || t.done))
+      s.sold.closed = at;
+  } else if (kind === "note") {
+    allow(staff || role === "agent" || role === "seller");
+    s.note = str(p, "note", 250);
+    event(s, at, role, s.note);
+  } else if (kind === "stats") {
+    allow((role === "agent" || staff) && live);
+    const channel = str(p, "channel");
+    check(channels.includes(channel), "Unknown portal.");
+    const values = Object.fromEntries(
+      measures.map((k) => [k, num(p, k)]),
+    ) as Stats;
+    s.stats.push({ ...values, at, channel });
+    event(
+      s,
+      at,
+      role,
+      channel + " · " + values.views + " views, " + values.clicks + " clicks",
+    );
+  } else if (kind === "open") {
+    allow((role === "agent" || staff) && live);
+    check(
+      !s.opens.some((o) => !o.reported),
+      "Send the previous inspection update first.",
+    );
+    s.opens.push({ at });
+    post(
+      s,
+      at,
+      "system",
+      "agent",
+      "Open home results due",
+      "Update the seller within 24 hours. Include Parties, Offers, Feedback and Next on separate labelled lines.",
+      relay,
+    );
+    event(s, at, role, "Open home held · agent report requested");
+  } else if (kind === "report") {
+    allow(live && role === "agent" && s.opens.some((o) => !o.reported));
+    const feedback = str(p, "feedback", 220);
+    const next = str(p, "next", 180);
+    check(!/[;\n\r]/.test(feedback + next), "Use one sentence per field.");
+    communicate(
+      s,
+      at,
+      "agent",
+      "Open home update",
+      `Parties: ${num(p, "parties", 0, 9999)}\nOffers: ${num(p, "offers", 0, 9999)}\nFeedback: ${feedback}\nNext: ${next}`,
+      relay,
+    );
+  } else if (kind === "offer") {
+    allow(
+      role === "agent" &&
+        live &&
+        !s.offers.some((o) => o.decision === "Accepted"),
+    );
+    const amount = num(p, "amount", 1);
+    const conditions = str(p, "conditions", 300);
+    s.offers.push({ at, amount, conditions, decision: "Pending" });
+    communicate(
+      s,
+      at,
+      "agent",
+      "Written offer for review",
+      `Offer: ${money(amount)}\nTerms: ${conditions}\nNext: Seller to review`,
+      relay,
+    );
+  } else if (kind === "decision") {
+    const offer = s.offers[num(p, "index")];
+    allow(role === "seller" && live && offer?.decision === "Pending");
+    check(
+      p.decision === "Countered" ||
+        p.decision === "Accepted" ||
+        p.decision === "Declined",
+      "Select a response.",
+    );
+    if (p.decision === "Accepted")
+      check(
+        !s.offers.some((o) => o.decision === "Accepted"),
+        "An offer was already accepted.",
+      );
+    offer.decision = p.decision;
+    offer.decided = at;
+    if (p.decision === "Countered") offer.counter = num(p, "counter", 1);
+    communicate(
+      s,
+      at,
+      "seller",
+      "Offer response",
+      `Offer: ${money(offer.amount)}\n${offer.decision}` +
+        (offer.counter
+          ? "\nCounter: " +
+            money(offer.counter) +
+            "\nNext: Agent to confirm the buyer’s position"
+          : ""),
+      relay,
+    );
+  } else if (kind === "move") {
+    const actor = role as JourneyActor;
+    const move = getAvailableTransitions(stage, actor).find(
+      (m) => m.to === p.to,
+    );
+    check(move, "Only the assigned role can advance this stage.", 403);
+    const back =
+      move.to === "intake" ||
+      (stage === "under_offer" && move.to === "live_on_portals");
+    if (!back)
+      check(
+        j.checklist.filter((t) => t.state === stage).every((t) => t.done),
+        "Finish the outstanding stage tasks first.",
+      );
+    const accepted = s.offers.find((o) => o.decision === "Accepted");
+    if (live)
+      check(
+        accepted &&
+          s.opens.every((o) => o.reported) &&
+          !s.offers.some((o) => o.decision === "Pending"),
+        "Report every inspection and resolve the offers first.",
+      );
+    if (back && accepted) accepted.decision = "Declined";
+    if (move.to === "settled") {
+      check(accepted, "An accepted offer is required.");
+      const date = str(p, "date", 10);
+      const source = str(p, "source", 300, true);
+      check(
+        /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+          new Date(date).toISOString().startsWith(date) &&
+          date <= dates(at, 10).slice(0, 10),
+        "Check the sold date.",
+      );
+      check(
+        !source ||
+          /^https:\/\/(www\.)?(realestate\.com\.au|domain\.com\.au)\//.test(
+            source,
+          ),
+        "Use a realestate.com.au or Domain URL.",
+      );
+      const fee = num(p, "fee");
+      const saving = num(p, "saving");
+      const rate =
+        (s.verified && b.groups.find((g) => g.id === s.org)?.rate) || 0;
+      s.sold = {
+        price: accepted.amount,
+        date,
+        source,
+        fee,
+        saving,
+        rate,
+        benefit: Math.round(fee * rate) / 100,
+      };
+    }
+    const note = str(p, "reason", 240, true) || s.note || move.label;
+    s.journey = transitionJourney({
+      journey: j,
+      actor,
+      to: move.to,
+      agentId: s.agent,
+      note,
+    });
+    s.journey.timeline[s.journey.timeline.length - 1].at = at;
+    s.note = "";
+    s.nextCheck = move.to === "live_on_portals" ? at : undefined;
+    tick(s, at, relay);
+    event(s, at, role, stateMeta[move.to].label + " · " + note);
+  } else throw new Invalid("Unknown action.");
+}

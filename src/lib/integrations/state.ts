@@ -54,6 +54,7 @@ export type Job = {
   startedAt?: string;
 };
 export interface Workspace {
+  campaigns?: import("../campaigns/model").Book;
   demoSale?: import("../seller-journey").SellerJourney;
   demoPreview?: import("../listings").CreatedListing;
   matches: Models["Match"][];

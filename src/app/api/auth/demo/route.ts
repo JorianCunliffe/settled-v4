@@ -10,7 +10,10 @@ import {
 
 export async function POST(request: Request) {
   if (!demoSignInEnabled()) {
-    return NextResponse.json({ message: "Demo sign-in is disabled." }, { status: 404 });
+    return NextResponse.json(
+      { message: "Demo sign-in is disabled." },
+      { status: 404 },
+    );
   }
 
   const token = await createSessionToken({
@@ -24,7 +27,25 @@ export async function POST(request: Request) {
   });
 
   const destination = new URL(request.url).searchParams.get("from");
-  const response = new NextResponse(null, { status: 303, headers: { Location: destination && ["/reports", "/services", "/dashboard", "/dashboard?view=owner", "/dashboard?view=agent", "/dashboard?view=seller"].includes(destination) ? destination : "/sell" } });
+  const response = new NextResponse(null, {
+    status: 303,
+    headers: {
+      Location:
+        destination &&
+        [
+          "/reports",
+          "/services",
+          "/dashboard",
+          "/dashboard?view=owner",
+          "/dashboard?view=agent",
+          "/dashboard?view=seller",
+          "/dashboard?view=photography",
+          "/dashboard?view=negotiation",
+        ].includes(destination)
+          ? destination
+          : "/sell",
+    },
+  });
   response.cookies.set(sessionCookieName, token, sessionCookieOptions);
   return response;
 }

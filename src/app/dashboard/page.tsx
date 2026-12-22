@@ -12,7 +12,13 @@ export default async function Page({
   searchParams: { view?: string };
 }) {
   const token = cookies().get(sessionCookieName)?.value;
-  const view = ["owner", "seller", "agent"].includes(searchParams.view || "")
+  const view = [
+    "owner",
+    "seller",
+    "agent",
+    "photography",
+    "negotiation",
+  ].includes(searchParams.view || "")
     ? searchParams.view!
     : "admin";
   if (!token || !(await verifySessionToken(token)))

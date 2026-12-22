@@ -17,12 +17,33 @@ import {
   type Actor,
   type Input,
 } from "./engine";
-import { emptyBook, roles, type Book, type Mail, type Role } from "./model";
+import {
+  emptyBook,
+  roles,
+  status,
+  type Book,
+  type Mail,
+  type Role,
+} from "./model";
 import { prompt, validateAI } from "./extract";
 
 const LIVE = hash("campaigns:managed:v1");
-const exampleId: string = "";
+const exampleId =
+  process.env.VERCEL_ENV === "production"
+    ? "833fccc1-1293-4b5e-ba88-e028ca50f654"
+    : "";
 const exampleKey = (id: string) => hash("campaigns:example:" + id);
+let example: Promise<Book> | undefined;
+function getExample() {
+  // Cache the immutable, reviewed snapshot only. All subsequent edits use session-specific copies.
+  return (example ??= transaction(exampleKey(exampleId), (w) => {
+    check(w.campaigns, "Demo currently unavailable.", 503);
+    return w.campaigns;
+  }).catch((e) => {
+    example = undefined;
+    throw e;
+  }));
+}
 const env = process.env;
 const mailDomain = env.CAMPAIGN_MAIL_DOMAIN || "mail.settled360.com";
 const relayEnabled = () =>
@@ -101,8 +122,11 @@ export async function dashboard(req: Request, write: boolean) {
     : {};
   const owner = Object.hasOwn(ownerMap, user.id) ? ownerMap[user.id] : "";
   const requested = q.get("view") || "admin";
-  const role: Role =
-    demo && Object.hasOwn(roles, requested)
+  const scenario =
+    demo && (requested === "photography" || requested === "negotiation");
+  const role: Role = scenario
+    ? "seller"
+    : demo && Object.hasOwn(roles, requested)
       ? (requested as Role)
       : owner
         ? "owner"
@@ -110,20 +134,23 @@ export async function dashboard(req: Request, write: boolean) {
   const scope = demo ? q.get("scope") || "" : owner || user.id;
   const actor: Actor = { demo, id: user.id, role, scope };
   // Only the configured, read-only showcase can initialise a private workspace.
-  const needsCopy =
-    demo && !!exampleId && (await transaction(key, (w) => !w.campaigns));
-  const initial = needsCopy
-    ? await transaction(exampleKey(exampleId), (w) =>
-        structuredClone(w.campaigns),
-      )
-    : undefined;
+  const initial = demo && exampleId ? await getExample() : undefined;
   let snapshot: Book | undefined;
   const result = await transaction(key, (w) => {
-    const b = (w.campaigns ??= initial || emptyBook());
+    if (initial && !w.campaigns?.version)
+      w.campaigns = structuredClone(initial);
+    const b = (w.campaigns ??= emptyBook());
+    if (scenario)
+      actor.scope =
+        b.sales.find(
+          (s) =>
+            status(s) ===
+            (requested === "photography" ? "Photography" : "Negotiating"),
+        )?.id || "";
     if (demo && !actor.scope)
       actor.scope =
         (role === "seller"
-          ? b.sales
+          ? [...b.sales].sort((a, b) => Number(!!a.sold) - Number(!!b.sold))
           : role === "agent"
             ? b.agents
             : b.groups)[0]?.id || "";
@@ -131,6 +158,7 @@ export async function dashboard(req: Request, write: boolean) {
       check(
         demo &&
           role === "admin" &&
+          !exampleId &&
           inputData.version === String(b.version) &&
           b.sales.length,
         "Only populated demo workspaces can be saved.",
@@ -151,7 +179,7 @@ export async function dashboard(req: Request, write: boolean) {
       const now = new Date().toISOString();
       for (const s of b.sales) tick(s, now, relay);
     }
-    return view(b, actor, relay, ai);
+    return { ...view(b, actor, relay, ai), canFreeze: demo && !exampleId };
   });
   if (snapshot) {
     const key = randomUUID();
@@ -320,4 +348,50 @@ export async function schedule(req: Request) {
   });
   await dispatch(20);
   return { ok: true };
+}
+
+// Authenticated connector for cumulative per-channel metrics. Each upstream event has a stable ID.
+export async function portal(req: Request) {
+  guard(req, env.CAMPAIGN_METRICS_SECRET);
+  const p = await input(req);
+  const { id, channel, feedId, observed } = p;
+  check(
+    typeof feedId === "string" &&
+      feedId.trim() &&
+      feedId.length <= 120 &&
+      typeof observed === "string" &&
+      Number.isFinite(Date.parse(observed)) &&
+      new Date(observed).toISOString() === observed &&
+      Date.parse(observed) <= Date.now(),
+    "Expected a source event ID and UTC observation time.",
+  );
+  return transaction(LIVE, (w) => {
+    const b = w.campaigns;
+    const sale = b?.sales.find((s) => s.id === id);
+    check(b && sale, "Unknown campaign.", 404);
+    const previous = sale.stats.filter((x) => x.channel === channel);
+    if (previous.some((x) => x.feedId === feedId)) return { duplicate: true };
+    const latest = previous[previous.length - 1];
+    check(
+      !latest || (latest.observed || latest.at) < observed,
+      "An equal or newer channel total is already on file.",
+      409,
+    );
+    const actor: Actor = {
+      role: "coordinator",
+      id: "portal",
+      scope: "",
+      demo: false,
+    };
+    mutate(
+      b,
+      actor,
+      { ...p, kind: "stats", version: String(b.version) },
+      relayEnabled(),
+      mailDomain,
+    );
+    Object.assign(sale.stats[sale.stats.length - 1], { observed, feedId });
+    sale.history[sale.history.length - 1].action += " · portal feed";
+    return { received: true };
+  });
 }

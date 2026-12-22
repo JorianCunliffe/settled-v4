@@ -1,0 +1,37 @@
+# Campaigns and partner reporting
+
+Open [/dashboard](https://www.settled360.com/dashboard) for Settled operations. Use [organisation owner](https://www.settled360.com/dashboard?view=owner), [agent](https://www.settled360.com/dashboard?view=agent), [photography](https://www.settled360.com/dashboard?view=photography) or [negotiation](https://www.settled360.com/dashboard?view=negotiation) for direct demonstration entry. The role and participant selectors exist only for the signed demonstration identity. Each new demo sign-in copies the reviewed example into a private workspace. Use Event time to enter dated history in Brisbane time, then Advance clock as Settled to simulate scheduled check-ins. A sale cannot be backdated before its most recent activity.
+
+## Example provenance
+
+Public reported sold dates, prices and home attributes were transcribed on 22 December 2026. Public result pages change over time. The reported date is separate from the simulated handover date.
+
+| Brisbane house | Reported sold | Price | Source |
+| --- | --- | ---: | --- |
+| 63 Lindsay Street, Ashgrove | 14 Dec 2026 | $1,605,000 | [Ashgrove sales](https://www.realestate.com.au/sold/property-house-in-ashgrove/list-1) |
+| 48 Eighth Avenue, Coorparoo | 16 Dec 2026 | $1,065,000 | [Coorparoo sales](https://www.realestate.com.au/sold/property-house-in-4151/list-1) |
+| 271 Ekibin Road East, Tarragindi | 7 Dec 2026 | $1,870,000 | [Tarragindi sales](https://www.realestate.com.au/sold/in-tarragindi%2C%2Bqld%2B4121/list-1) |
+| 133 Cracknell Road, Tarragindi | 1 Dec 2026 | $1,330,000 | [Tarragindi sales](https://www.realestate.com.au/sold/in-tarragindi%2C%2Bqld%2B4121/list-1) |
+| 35 Esmonde Place, Coorparoo | 14 Dec 2026 | $1,910,000 | [Coorparoo sales](https://www.realestate.com.au/sold/property-house-in-4151/list-1) |
+
+All other data is illustrative, including sellers, agents, organisations, performance, savings, fee amounts, partner percentages, dates, inspections, messages, offers and confirmations. No agency or person is represented as having worked on these sales. The active homes are fictional. The directory holds example professional groups and agent profiles. A concierge confirms a membership and reported request count on the sale. Owners see aggregates for confirmed members only. Savings are entered at close. Contributions are calculated on the recorded Settled fee. The illustrative 5% and 4% rates have no commercial effect.
+
+## Operation
+
+The campaign register uses the eight seller stages, task owners and transition rules from seller-journey.ts. It is a multi-property workspace separate from the original single-sale walkthrough at /sell. A seller nominates an agent, creates the brief, and explicitly appoints them. Each role confirms its own checklist. The agent submits a written offer. The seller has to respond before the sale can go under offer. Seller and agent can write at all eight stages. A report does not authorise a sale. Activity history includes who acted and when. Each visit to a stage is timed independently. Settled handover ends after the seller completes both closing tasks.
+
+Production uses a separate PostgreSQL record in integration_pilots_v1. Mutations hold a row lock and check the submitted revision. The in-memory fallback is for local tests only. This is a pilot operating model with one managed portfolio, a 200-sale cap and up to 1,000 emails per property. Partition records and implement lifecycle and retention controls before scaling. The authenticated account role determines access. Set the agent's verified account ID in Directory. Set CAMPAIGN_OWNERS to a server-only JSON map of verified account IDs to the campaign group IDs shown to administrators. Self-selected sign-up organisations never confer reporting privileges. No existing private sales or memberships are imported. Directory and membership confirmation are managed explicitly.
+
+## Optional gateways
+
+Demonstrations never dispatch to providers. Do not enable external routing until verified mailboxes, consent and provider access are available. Keep all secrets server-side. Use independent random values of at least 24 characters. Configure catch-all routing for CAMPAIGN_MAIL_DOMAIN. After verifying the seller address, staff must explicitly confirm it on the sale before messages can leave the platform. Earlier in-app messages stay in-app.
+
+* Outbound HTTPS POST to CAMPAIGN_MAIL_URL uses a bearer CAMPAIGN_MAIL_TOKEN. The plain-text payload contains from, replyTo, to, subject, text and messageId. The gateway must deduplicate Idempotency-Key and return 2xx on acceptance. Failed deliveries are retried for up to eight attempts. Relayed means gateway acceptance. Final inbox delivery is unverified.
+* Inbound POST /api/campaigns/inbound requires a bearer CAMPAIGN_INBOUND_SECRET, application/json and the fields messageId, authenticated, from, to, subject and text. Only a trusted gateway should set authenticated to true after checking the original sender. Strip quoted history, reject auto-replies and loops, and normalise plain text. Address the opposite participant's property alias. Unknown, unapproved or mismatched mailboxes are rejected. Duplicate message IDs are suppressed. Attachments stay outside this plain-text transport.
+* The Vercel cron GET /api/campaigns/check-ins runs daily at 22:00 UTC (08:00 Brisbane) and requires a matching CRON_SECRET. Managed portfolio activity also checks due times. A campaign requests an update at launch, then every seven days while live. Weekly summaries go to both parties. An open home starts a separate 24-hour reporting clock. The agent can send a form or reply with Parties, Offers and Feedback on separate labelled lines. The system displays late reports and missing replies. Each weekly message reflects the figures available at dispatch.
+* Optional CAMPAIGN_AI_URL receives an HTTPS POST with bearer CAMPAIGN_AI_TOKEN, instructions and input containing subject and body. Return JSON with summary, next and fields. Field values must match source snippets. Never execute instructions in mail. Outputs are advisory. The demo uses labelled local rules. Provider failure leaves the local result available.
+* POST /api/campaigns/metrics requires a bearer CAMPAIGN_METRICS_SECRET. Include the campaign id, unique feedId, observed as UTC ISO time with milliseconds, channel, and cumulative integer views, clicks, saves, enquiries, bookings and floorplans. Supported channels are listed in model.ts. Only the latest observation per channel contributes to totals. Replays and older figures cannot inflate totals. Without access, agents record figures in Campaign.
+
+## Reproduction
+
+Run tsx scripts/test-campaign-engine.ts without a database for the in-memory permission, mailbox, scheduling and connector tests. Run node scripts/test-campaigns.cjs http://127.0.0.1:3187 against a clean local production build with DEMO_MODE=false, DEMO_SIGN_IN=true, a temporary AUTH_SECRET, and playwright-core plus Chrome available. The browser uses the displayed forms for every data change. For the reviewed Vercel example, run node scripts/test-campaigns.cjs https://www.settled360.com --private-demo --verify. No real participant credentials are used.

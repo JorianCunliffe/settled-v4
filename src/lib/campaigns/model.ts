@@ -63,7 +63,12 @@ export const measures = [
   "floorplans",
 ] as const;
 export type Stats = Record<(typeof measures)[number], number>;
-export type Snapshot = Stats & { channel: string; at: string };
+export type Snapshot = Stats & {
+  channel: string;
+  at: string;
+  feedId?: string;
+  observed?: string;
+};
 export type Inspection = {
   at: string;
   parties?: number;
@@ -320,4 +325,5 @@ export type Dashboard = {
   relay: boolean;
   ai: boolean;
   snapshot?: string;
+  canFreeze?: boolean;
 };

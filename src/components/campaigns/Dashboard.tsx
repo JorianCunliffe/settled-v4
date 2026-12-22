@@ -258,6 +258,7 @@ function Setup({ d, send }: { d: Data; send: Submit }) {
             <div>
               {g.name}
               <small>
+                {!d.demo && <small>Owner access ID · {g.id}</small>}
                 {g.summary.members} verified · {g.summary.closed} settled ·{" "}
                 {g.rate}% share
               </small>
@@ -743,6 +744,7 @@ function CampaignTab({ d, s, send }: Detail) {
       <div className={css.grid}>
         <section>
           <h2>Marketing activity</h2>
+          {!d.demo && d.role === "admin" && <small>Campaign ID · {s.id}</small>}
           {m.sources.map((x) => (
             <div key={x.channel} className={css.line}>
               <div>
@@ -1021,8 +1023,11 @@ export default function Dashboard({ start }: { start: string }) {
       if (call !== seq.current) return;
       if (!res.ok) throw Error(data.message || "Unable to load campaigns.");
       const updated: Data = data;
-      const target =
-        action?.kind === "start"
+      const preview =
+        updated.demo && (view === "photography" || view === "negotiation");
+      const target = preview
+        ? updated.scope
+        : action?.kind === "start"
           ? updated.sales[updated.sales.length - 1]?.id
           : keep;
       const found = updated.sales.find((x) => x.id === target);
@@ -1030,9 +1035,13 @@ export default function Dashboard({ start }: { start: string }) {
       select(found?.id || "");
       show(
         found
-          ? action?.kind === "start"
-            ? "Journey"
-            : tab
+          ? preview
+            ? view === "negotiation"
+              ? "Campaign"
+              : "Journey"
+            : action?.kind === "start"
+              ? "Journey"
+              : tab
           : tab === "Directory" && updated.role === "admin"
             ? "Directory"
             : "Sales",
@@ -1257,7 +1266,7 @@ export default function Dashboard({ start }: { start: string }) {
           {d.demo
             ? "Demonstration only. People, correspondence, timing and benefits are simulated. Sold dates and prices link to public sources where available."
             : "Activity is shown in Brisbane time."}
-          {d.demo && d.role === "admin" && panel === "Directory" && (
+          {d.canFreeze && d.role === "admin" && panel === "Directory" && (
             <details>
               <summary>Save private example</summary>
               <p>Keep a fixed copy of this demonstration for review.</p>

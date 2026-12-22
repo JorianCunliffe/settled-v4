@@ -188,6 +188,21 @@ const headless = !live || process.argv.includes("--headless");
     await fn();
     const r = await response;
     await r.finished();
+    if (post && r.ok())
+      await p
+        .locator('fieldset[data-version="' + (Number(prev) + 1) + '"]')
+        .waitFor();
+    if (!post && r.ok()) {
+      const data = await r.json();
+      assert.equal(data.demo, true);
+      assert.equal(data.relay, false);
+      if (data.role === "owner") {
+        assert.deepEqual(data.sales, []);
+        assert.deepEqual(data.agents, []);
+        assert.equal(data.summary.fees, 0);
+        assert(!JSON.stringify(data).includes("@"));
+      }
+    }
     await ready();
     if (!r.ok()) throw Error(r.status() + " " + (await r.text()));
     if (post)
@@ -550,7 +565,10 @@ const headless = !live || process.argv.includes("--headless");
       }
     }
     await overview("11-Final");
-    await select("Participant").selectOption({ label: orgs[1] });
+    await act(
+      () => select("Participant").selectOption({ label: orgs[1] }),
+      false,
+    );
     await ready();
     await p.getByRole("heading", { name: orgs[1] }).waitFor();
     await save("12-Second-owner");

@@ -1,0 +1,343 @@
+// Run with tsx. Local memory and mocked transports only.
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import {
+  mutate,
+  view,
+  tick,
+  communicate,
+  type Actor,
+} from "../src/lib/campaigns/engine";
+import {
+  emptyBook,
+  metrics,
+  dates,
+  attention,
+} from "../src/lib/campaigns/model";
+import { fields, extract, prompt } from "../src/lib/campaigns/extract";
+import { journeyStates } from "../src/lib/seller-journey";
+import { hash, transaction } from "../src/lib/integrations/state";
+import {
+  inbound,
+  schedule,
+  dispatch,
+  portal,
+} from "../src/lib/campaigns/server";
+
+async function test() {
+  for (const key of ["DATABASE_URL", "POSTGRES_URL", "POSTGRES_PRISMA_URL"])
+    assert(!process.env[key], "Use a clean test environment");
+  const b = emptyBook();
+  const actor = (role: Actor["role"], id = role as string): Actor => ({
+    role,
+    id,
+    demo: false,
+    scope: id,
+  });
+  const write = (
+    role: Actor["role"],
+    kind: string,
+    data: Record<string, unknown>,
+  ) =>
+    mutate(
+      b,
+      actor(role),
+      { version: String(b.version), kind, ...data },
+      false,
+      "example.invalid",
+    );
+  write("admin", "group", { name: "Test group", rate: 5 });
+  write("admin", "agent", {
+    name: "Agent",
+    agency: "Demo",
+    email: "agent@example.invalid",
+    phone: "000",
+    userId: "agent",
+    suburb: "Test",
+    specialty: "Test",
+  });
+  const org = b.groups[0].id;
+  write("seller", "start", {
+    agent: b.agents[0].id,
+    org,
+    member: "M1",
+    name: "Sale name",
+    email: "seller@example.invalid",
+    address: "Test Place",
+    description: "Test",
+    target: 1000,
+  });
+  const s = b.sales[0],
+    id = s.id;
+  const owner = actor("owner", org);
+  assert.equal(view(b, owner, false, false).summary.members, 0);
+  write("coordinator", "verify", { id, reports: 2 });
+  const summary = view(b, owner, false, false);
+  assert.equal(summary.summary.members, 1);
+  assert.equal(summary.sales.length, 0);
+  assert.equal(summary.agents.length, 0);
+  assert.doesNotMatch(
+    JSON.stringify(summary),
+    /Test Place|Sale name|@example|M1/,
+  );
+  assert.equal(
+    view(b, actor("owner", "other"), false, false).summary.starts,
+    0,
+  );
+  for (const role of ["seller", "agent"] as const) {
+    assert.equal(view(b, actor(role), false, false).sales.length, 1);
+    assert.equal(view(b, actor(role, "another"), false, false).sales.length, 0);
+    assert.throws(
+      () =>
+        mutate(
+          structuredClone(b),
+          actor(role, "another"),
+          { id, kind: "mail", version: String(b.version) },
+          false,
+          "test",
+        ),
+      /unavailable/,
+    );
+  }
+  assert.throws(
+    () =>
+      mutate(
+        structuredClone(b),
+        owner,
+        { id, kind: "task", version: String(b.version) },
+        false,
+        "test",
+      ),
+    /unavailable/,
+  );
+  assert.throws(
+    () =>
+      mutate(
+        structuredClone(b),
+        actor("agent"),
+        { id, kind: "move", to: "agent_matching", version: String(b.version) },
+        false,
+        "test",
+      ),
+    /assigned role/,
+  );
+  assert.throws(
+    () =>
+      mutate(
+        structuredClone(b),
+        actor("seller"),
+        { id, kind: "mail", version: "0" },
+        false,
+        "test",
+      ),
+    /changed/,
+  );
+  for (const stage of journeyStates) {
+    for (const role of ["seller", "agent"] as const) {
+      const key = fields[stage][0];
+      assert(prompt(stage, role).includes(key));
+      assert(prompt(stage, role).includes(role));
+      assert.deepEqual(extract(stage, key + ": Sample\nNext: confirm"), {
+        summary: key + ": Sample",
+        fields: { [key]: "Sample" },
+        next: "confirm",
+        source: "Rules",
+      });
+    }
+  }
+  console.log(
+    "PASS real-account scope, membership, stale edits, 8 prompts × 2 directions",
+  );
+  const now = new Date().toISOString();
+  s.journey.currentState = "live_on_portals";
+  s.journey.timeline.push({
+    actor: "coordinator",
+    from: "ready_for_listing",
+    to: "live_on_portals",
+    at: dates(now, -180),
+    note: "Launch",
+  });
+  s.nextCheck = dates(now, -180);
+  tick(s, s.nextCheck, false);
+  tick(s, dates(now, -180), false);
+  assert.equal(s.mail.length, 1);
+  assert(attention(s, dates(now, -120)).includes("Campaign reply overdue"));
+  tick(s, now, false);
+  tick(s, now, false);
+  assert.equal(s.mail.length, 4);
+  s.opens.push({ at: dates(now, -26) });
+  assert(attention(s, now).includes("Open home update overdue"));
+  communicate(
+    s,
+    now,
+    "seller",
+    "Re",
+    "Parties: 20\nOffers: 5\nFeedback: Test",
+    false,
+  );
+  assert(!s.opens[0].reported);
+  communicate(
+    s,
+    now,
+    "agent",
+    "Re",
+    "Parties: 9\nOffers: 2\nFeedback: Attended",
+    false,
+  );
+  assert.equal(s.opens[0].parties, 9);
+  assert.equal(s.offers.length, 0);
+  assert.equal(s.journey.currentState, "live_on_portals");
+  for (const [channel, views] of [
+    ["Domain", 120],
+    ["Domain", 150],
+    ["Settled", 100],
+  ]) {
+    write("agent", "stats", {
+      id,
+      channel,
+      views,
+      clicks: 5,
+      saves: 3,
+      enquiries: 2,
+      bookings: 1,
+      floorplans: 1,
+    });
+  }
+  assert.equal(metrics(s).views, 250);
+  console.log(
+    "PASS scheduled checks, overdue detection, inspection email and portal deduplication",
+  );
+  const secret = randomUUID();
+  Object.assign(process.env, {
+    CAMPAIGN_MAIL_URL: "https://mail.invalid",
+    CAMPAIGN_MAIL_TOKEN: secret,
+    CAMPAIGN_INBOUND_SECRET: secret,
+    CAMPAIGN_MAIL_DOMAIN: "example.invalid",
+    CRON_SECRET: secret,
+    CAMPAIGN_AI_URL: "https://ai.invalid",
+    CAMPAIGN_AI_TOKEN: secret,
+  });
+  const sent: any[] = [];
+  let retry = true;
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(String(init?.body));
+    if (url === "https://ai.invalid") {
+      assert.match(body.instructions, /live on portals/);
+      return Response.json({
+        summary: "Test extraction",
+        next: "Follow up",
+        fields: { Views: "120", Offer: "fabricated" },
+      });
+    }
+    assert.equal(url, "https://mail.invalid");
+    if (retry) {
+      retry = false;
+      return new Response(null, { status: 503 });
+    }
+    sent.push(body);
+    return Response.json({ ok: true });
+  };
+  s.mail = [];
+  const key = hash("campaigns:managed:v1");
+  await transaction(key, (w) => {
+    w.campaigns = b;
+  });
+  const request = (body: unknown, token = secret) =>
+    new Request("https://test.invalid", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer " + token,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  const envelope = {
+    authenticated: true,
+    from: s.contact,
+    to: s.aliases.agent,
+    subject: "Question",
+    text: "Views: 120",
+    messageId: "1",
+  };
+  await assert.rejects(() => inbound(request(envelope, "")), /Access denied/);
+  await assert.rejects(() => inbound(request(envelope)), /Unknown mailbox/);
+  await transaction(key, (w) => {
+    w.campaigns!.sales[0].contactApproved = true;
+  });
+  await assert.rejects(
+    () => inbound(request({ ...envelope, from: "unknown@example.invalid" })),
+    /Sender mismatch/,
+  );
+  await assert.rejects(
+    () => inbound(request({ ...envelope, authenticated: false })),
+    /verified/,
+  );
+  assert.deepEqual(await inbound(request(envelope)), { received: true });
+  const read = () =>
+    transaction(key, (w) => structuredClone(w.campaigns!.sales[0]));
+  assert.equal((await read()).mail[0].delivery, "Retry");
+  await dispatch(4);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].replyTo, s.aliases.seller);
+  assert.equal(sent[0].to, b.agents[0].email);
+  assert.deepEqual(await inbound(request(envelope)), { duplicate: true });
+  assert.equal(sent.length, 1);
+  await inbound(
+    request({
+      ...envelope,
+      messageId: "2",
+      from: b.agents[0].email,
+      to: s.aliases.seller,
+    }),
+  );
+  assert.equal(sent[1].to, s.contact);
+  assert.equal(sent[1].replyTo, s.aliases.agent);
+  for (const m of (await read()).mail) {
+    assert.equal(m.facts.source, "AI");
+    assert.deepEqual(m.facts.fields, { Views: "120" });
+    assert.equal(m.delivery, "Relayed");
+  }
+  await transaction(key, (w) => {
+    w.campaigns!.sales[0].nextCheck = dates(now, -1);
+  });
+  await assert.rejects(() => schedule(request({}, "")), /Access denied/);
+  await schedule(request({}));
+  await schedule(request({}));
+  assert.equal(sent.length, 5);
+  assert.equal(
+    sent.filter((m) => m.subject === "Campaign performance check").length,
+    1,
+  );
+  process.env.CAMPAIGN_METRICS_SECRET = secret;
+  const sample = {
+    id,
+    channel: "Agency website",
+    views: 777,
+    clicks: 20,
+    saves: 3,
+    bookings: 2,
+    enquiries: 10,
+    floorplans: 12,
+    observed: now,
+    feedId: "listing-1",
+  };
+  await assert.rejects(() => portal(request(sample, "")), /Access denied/);
+  assert.deepEqual(await portal(request(sample)), { received: true });
+  assert.deepEqual(await portal(request(sample)), { duplicate: true });
+  await assert.rejects(
+    () =>
+      portal(request({ ...sample, observed: dates(now, -1), feedId: "older" })),
+    /newer/,
+  );
+  assert.equal(metrics(await read()).views, 1027);
+  console.log(
+    "PASS signed metrics feed, chronological updates and deduplication",
+  );
+  console.log(
+    "PASS stubbed two-way relay, sender validation, duplicate suppression, retry, extraction validation and scheduled summary",
+  );
+}
+test().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

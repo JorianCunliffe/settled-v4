@@ -15,6 +15,7 @@ import {
   attention,
 } from "../src/lib/campaigns/model";
 import { fields, extract, prompt } from "../src/lib/campaigns/extract";
+import { pinDatabaseTls } from "../src/lib/seller-journey-db";
 import { journeyStates } from "../src/lib/seller-journey";
 import { hash, transaction } from "../src/lib/integrations/state";
 import {
@@ -25,6 +26,16 @@ import {
 } from "../src/lib/campaigns/server";
 
 async function test() {
+  const url = "postgres://test.invalid/db?sslmode=require&test=1";
+  assert.equal(pinDatabaseTls(url), url.replace("require", "verify-full"));
+  assert.equal(
+    pinDatabaseTls(url + "&uselibpqcompat=true"),
+    url + "&uselibpqcompat=true",
+  );
+  assert.equal(
+    pinDatabaseTls("postgres://test.invalid/db"),
+    "postgres://test.invalid/db",
+  );
   for (const key of ["DATABASE_URL", "POSTGRES_URL", "POSTGRES_PRISMA_URL"])
     assert(!process.env[key], "Use a clean test environment");
   const b = emptyBook();

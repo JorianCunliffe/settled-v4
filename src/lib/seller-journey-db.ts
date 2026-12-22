@@ -60,6 +60,13 @@ export function getJourneyPersistenceMode(): JourneyPersistence {
   return getConnectionString() ? "database" : "memory";
 }
 
+// Pin pg 8's existing certificate and hostname checks for these deprecated aliases.
+// Preserve explicit libpq compatibility and leave the provider URL otherwise intact.
+export function pinDatabaseTls(url: string): string {
+  if (/[?&]uselibpqcompat=true(?:&|$)/.test(url)) return url;
+  return url.replace(/([?&]sslmode=)(prefer|require|verify-ca)(?=&|$)/g, "$1verify-full");
+}
+
 export function getPool(): Pool | null {
   const connectionString = getConnectionString();
 
@@ -69,7 +76,7 @@ export function getPool(): Pool | null {
 
   if (!globalThis.sellerJourneyPool) {
     globalThis.sellerJourneyPool = new Pool({
-      connectionString,
+      connectionString: pinDatabaseTls(connectionString),
       ssl:
         process.env.NODE_ENV === "production"
           ? { rejectUnauthorized: false }

@@ -10,6 +10,7 @@ import {
 } from "../src/lib/campaigns/engine";
 import {
   emptyBook,
+  money,
   metrics,
   dates,
   attention,
@@ -39,6 +40,8 @@ import {
 } from "../src/lib/campaigns/commission";
 
 async function test() {
+  assert.equal(money(4012.5), "$4,012.50");
+  assert.equal(money(194500), "$194,500");
   const amounts = [1605000, 1065000, 1870000, 1330000, 1910000].map((price) =>
     settlement(price, false, true),
   );

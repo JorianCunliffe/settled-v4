@@ -174,7 +174,11 @@ export const dateLabel = (at: string) =>
     year: "numeric",
   }).format(new Date(at));
 export const money = (amount: number) =>
-  "$" + amount.toLocaleString("en-AU", { maximumFractionDigits: 2 });
+  "$" +
+  amount.toLocaleString("en-AU", {
+    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
 export const targetHours = [48, 120, 72, 168, 48, 504, 720, 24];
 export function periods(s: Campaign, asOf: string) {
   return s.journey.timeline.map((entry, i) => {

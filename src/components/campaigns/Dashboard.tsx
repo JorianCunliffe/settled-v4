@@ -4,7 +4,6 @@ import { useState, useEffect, useRef, type ReactNode } from "react";
 import SettledLogo from "@/components/common/SettledLogo";
 import {
   roles,
-  aggregate,
   periods,
   local,
   stamp,
@@ -31,6 +30,12 @@ import {
 } from "@/lib/seller-journey";
 import { prompt } from "@/lib/campaigns/extract";
 import css from "./Dashboard.module.scss";
+import { Earnings, Comparison, AgentReview, Delta } from "./Performance";
+import {
+  reference,
+  difference,
+  type Benchmark,
+} from "@/lib/campaigns/performance";
 
 type Values = Record<string, string>;
 type Submit = (kind: string, v?: Values) => void;
@@ -119,14 +124,18 @@ function Stages({ summary }: { summary: Summary }) {
       </div>
       <div className={css.key}>
         <span>Stage</span>
-        <span>Against target</span>
+        <span>Baseline</span>
         <span>Mean</span>
         <span>Late</span>
       </div>
       {summary.stages.map((r) => (
         <div key={r.name} className={css.bar}>
           <span>{r.name}</span>
-          <div title={duration(r.target) + " target"}>
+          <div
+            className={css.meter}
+            data-target={duration(r.target)}
+            title={duration(r.target) + " target"}
+          >
             <i
               style={{ width: Math.min((r.mean / r.target) * 75, 100) + "%" }}
             />
@@ -172,80 +181,6 @@ function Reach({ s }: { s: Summary }) {
         {s.lateReports} late · {s.opens - s.reported} awaiting an update
       </small>
     </section>
-  );
-}
-function Owner({ d }: { d: Data }) {
-  const s = d.summary,
-    g = d.partners[0];
-  if (!g)
-    return (
-      <section>Choose a registered organisation to see its results.</section>
-    );
-  return (
-    <>
-      <Tiles
-        items={[
-          [
-            "Verified members",
-            s.members,
-            s.reports +
-              (s.reports === 1 ? " report request" : " report requests"),
-          ],
-          ["Sales started", s.starts, s.active + " still active"],
-          [
-            "Member savings",
-            money(s.saving),
-            s.closed + (s.closed === 1 ? " settled sale" : " settled sales"),
-          ],
-          ["Benefit earned", money(s.benefit), g.rate + "% of eligible fees"],
-        ]}
-      />
-      <div className={css.grid}>
-        <section className={css.feature}>
-          <span className={css.eyebrow}>Member outcomes</span>
-          <h2>{money(s.volume)}</h2>
-          <p>Combined value of settled homes</p>
-          <div className={css.track}>
-            <i
-              style={{
-                width: (s.starts ? (s.closed / s.starts) * 100 : 0) + "%",
-              }}
-            />
-          </div>
-          <div className={css.between}>
-            <span>{s.closed} settled</span>
-            <span>{s.active} in progress</span>
-          </div>
-          <div className={css.divider} />
-          <p>
-            {s.closed ? duration(s.average) : "—"} average journey to settlement
-          </p>
-          <small>
-            {s.alerts}{" "}
-            {s.alerts === 1 ? "active sale needs" : "active sales need"}{" "}
-            attention from Settled.
-          </small>
-        </section>
-        <section>
-          <h2>Member activity</h2>
-          {s.stages.map((r) => (
-            <div className={css.line} key={r.name}>
-              <span>{r.name}</span>
-              <b>{r.name === "Settled" ? s.closed : r.current}</b>
-            </div>
-          ))}
-        </section>
-      </div>
-      <div className={css.grid}>
-        <Stages summary={s} />
-        <Reach s={s} />
-      </div>
-      <p>
-        Totals cover verified members of {g.name} in this portfolio. Savings are
-        recorded at settlement. Contributions use the agreed share of Settled
-        fees. No payout is initiated.
-      </p>
-    </>
   );
 }
 function Setup({ d, send }: { d: Data; send: Submit }) {
@@ -362,6 +297,7 @@ function Portfolio({
 }) {
   const s = d.summary;
   const [filter, setFilter] = useState("All");
+  const [by, setBy] = useState<Benchmark>("target");
   const staff = d.role === "admin" || d.role === "coordinator";
   const rows = d.sales
     .slice()
@@ -405,60 +341,53 @@ function Portfolio({
               ],
             ]}
           />
-          {staff && (
-            <div className={css.grid}>
-              <section className={css.queue}>
-                <div className={css.between}>
-                  <h2>Next actions</h2>
-                  <span className={css.pill}>{s.alerts} overdue</span>
-                </div>
-                {rows
-                  .filter((x) => !x.sold)
-                  .map((x) => (
-                    <button key={x.id} onClick={() => choose(x)}>
-                      <b>{x.journey.propertyAddress.split(",")[0]}</b>
-                      <span>{nextAction(x)}</span>
-                      <small
-                        className={attention(x, d.asOf).length ? css.warn : ""}
-                      >
-                        {attention(x, d.asOf).join(" · ") || "On track"} ↗
-                      </small>
-                    </button>
-                  ))}
-                {!s.active && <p>All caught up. No open campaigns.</p>}
-                <div className={css.divider} />
-                <small>
-                  {s.lateReports} inspection{" "}
-                  {s.lateReports === 1 ? "update" : "updates"} exceeded 24 hours
-                  · {s.emails} emails recorded
-                </small>
-              </section>
-              <section>
-                <h2>Agent performance</h2>
-                {d.agents.map((a) => {
-                  const q = aggregate(
-                    d.sales.filter((x) => x.agent === a.id),
-                    d.asOf,
-                  );
-                  return (
-                    <div className={css.line} key={a.id}>
-                      <div>
-                        <b>{a.name}</b>
-                        <small>
-                          {q.active} active · {q.closed} settled · {q.onTime}/
-                          {q.opens} updates on time
-                        </small>
-                      </div>
-                      <b>{money(q.volume)}</b>
-                    </div>
-                  );
-                })}
-                {!d.agents.length && (
-                  <p>Add your first agent in the directory.</p>
-                )}
-              </section>
-            </div>
+          {staff ? (
+            <Comparison d={d} send={send} by={by} set={setBy} choose={choose} />
+          ) : (
+            <AgentReview d={d} send={send} by={by} set={setBy} />
           )}
+          <div className={staff ? css.grid : undefined}>
+            <section className={css.queue}>
+              <div className={css.between}>
+                <h2>{staff ? "Next actions" : "My active campaigns"}</h2>
+                <span className={css.pill}>{s.alerts} overdue</span>
+              </div>
+              {rows
+                .filter((x) => !x.sold)
+                .map((x) => (
+                  <button key={x.id} onClick={() => choose(x)}>
+                    <b>{x.journey.propertyAddress.split(",")[0]}</b>
+                    <span>{nextAction(x)}</span>
+                    <small
+                      className={attention(x, d.asOf).length ? css.warn : ""}
+                    >
+                      {attention(x, d.asOf).join(" · ") || "On track"} ↗
+                    </small>
+                  </button>
+                ))}
+              {!s.active && <p>All caught up. No open campaigns.</p>}
+              <div className={css.divider} />
+              <small>
+                {s.lateReports} late inspection updates · {s.emails} emails
+                recorded
+              </small>
+            </section>
+            {staff && (
+              <section>
+                <h2>Settled income</h2>
+                <div className={css.line}>
+                  Fees earned<b>{money(s.fees)}</b>
+                </div>
+                <div className={css.line}>
+                  Organisation shares<b>{money(s.benefit)}</b>
+                </div>
+                <div className={css.line}>
+                  Retained before expenses<b>{money(s.fees - s.benefit)}</b>
+                </div>
+                <small>{money(s.saving)} in recorded member savings</small>
+              </section>
+            )}
+          </div>
         </>
       )}
       <section>
@@ -481,10 +410,13 @@ function Portfolio({
           <span>Agent</span>
           <span>Stage</span>
           <span>Elapsed</span>
-          <span>Sold price</span>
+          <span>{by === "target" ? "Seller target" : "Agent guide"}</span>
+          <span>Achieved</span>
+          <span>Difference</span>
         </div>
         {visible.map((x) => {
           const history = periods(x, d.asOf);
+          const baseline = reference(x, by);
           return (
             <button className={css.row} key={x.id} onClick={() => choose(x)}>
               <span>
@@ -500,7 +432,21 @@ function Portfolio({
               <span>
                 {duration(history.reduce((a, r) => a + r.elapsed, 0))}
               </span>
-              <span>{x.sold ? money(x.sold.price) : "—"} ↗</span>
+              <span
+                data-label={by === "target" ? "Seller target" : "Agent guide"}
+              >
+                {baseline ? money(baseline) : "—"}
+              </span>
+              <span data-label="Achieved">
+                {x.sold ? money(x.sold.price) : "Pending"}
+              </span>
+              <span data-label="Difference">
+                {x.sold && baseline ? (
+                  <Delta change={difference(x.sold.price, baseline)} />
+                ) : (
+                  "—"
+                )}
+              </span>
             </button>
           );
         })}
@@ -540,6 +486,8 @@ function Workflow({ d, send, s }: Detail) {
   const mine = tasks.filter((t) => t.owner === d.role && !t.done);
   const moves = getAvailableTransitions(stage, d.role as JourneyActor);
   const group = d.groups.find((g) => g.id === s.org);
+  const target = reference(s, "target"),
+    guide = reference(s, "guide");
   return (
     <>
       <div className={css.grid}>
@@ -628,8 +576,19 @@ function Workflow({ d, send, s }: Detail) {
             Agent<b>{d.agents.find((a) => a.id === s.agent)?.name}</b>
           </div>
           <div className={css.line}>
-            Target<b>{j.targetPrice}</b>
+            Seller target<b>{j.targetPrice}</b>
           </div>
+          {guide && (
+            <div className={css.line}>
+              Agent price guide<b>{money(guide)}</b>
+            </div>
+          )}
+          {s.sold && target && (
+            <div className={css.line}>
+              Result vs seller target
+              <Delta change={difference(s.sold.price, target)} />
+            </div>
+          )}
           {!d.demo &&
             ["admin", "coordinator"].includes(d.role) &&
             !s.contactApproved && (
@@ -1106,7 +1065,7 @@ export default function Dashboard({ start }: { start: string }) {
         : d.role === "admin"
           ? "Settled overview"
           : d.role === "agent"
-            ? current?.name || "Agent portfolio"
+            ? current?.name || d.agents[0]?.name || "Agent portfolio"
             : d.role === "seller"
               ? "My sales"
               : "Concierge desk";
@@ -1158,7 +1117,11 @@ export default function Dashboard({ start }: { start: string }) {
                 ))}
               </select>
             )}
-            <small>Mock activity · No external emails</small>
+            <small>
+              {owner
+                ? "Illustrative earnings · No payments"
+                : "Mock activity · No external emails"}
+            </small>
             {!owner && (
               <label>
                 Event time (AEST)
@@ -1225,7 +1188,17 @@ export default function Dashboard({ start }: { start: string }) {
             ))}
           </div>
         )}
-        <div key={d.version + "-" + d.role + "-" + d.scope + "-" + selected}>
+        <div
+          key={
+            (selected || panel === "Directory" ? d.version : "overview") +
+            "-" +
+            d.role +
+            "-" +
+            d.scope +
+            "-" +
+            selected
+          }
+        >
           {s ? (
             panel === "Email" ? (
               <Inbox {...args} s={s} />
@@ -1255,7 +1228,7 @@ export default function Dashboard({ start }: { start: string }) {
               <Workflow {...args} s={s} />
             )
           ) : owner ? (
-            <Owner d={d} />
+            <Earnings d={d} />
           ) : panel === "Directory" ? (
             <Setup {...args} />
           ) : (

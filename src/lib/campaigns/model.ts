@@ -117,7 +117,15 @@ export type Campaign = {
     closed?: string;
   };
 };
+export type ReviewNote = {
+  id: string;
+  agentId: string;
+  at: string;
+  author: "agent" | "admin" | "coordinator";
+  text: string;
+};
 export type Book = {
+  reviews?: ReviewNote[];
   version: number;
   groups: Group[];
   agents: Agent[];
@@ -170,6 +178,7 @@ export function periods(s: Campaign, asOf: string) {
     const target = targetHours[journeyStates.indexOf(entry.to)];
     const responsible = getForwardTransition(entry.to)?.actor || "seller";
     return {
+      state: entry.to,
       label: stateMeta[entry.to].label,
       at: entry.at,
       end,
@@ -258,6 +267,7 @@ export function aggregate(sales: Campaign[], at: string) {
     const all = rows.flat().filter((r) => r.label === stateMeta[state].label);
     const done = all.filter((r) => r.end);
     return {
+      state,
       name: stateMeta[state].label,
       mean: done.length
         ? done.reduce((a, t) => a + t.elapsed, 0) / done.length
@@ -311,6 +321,8 @@ export function aggregate(sales: Campaign[], at: string) {
 }
 export type Summary = ReturnType<typeof aggregate>;
 export type Dashboard = {
+  reviews: ReviewNote[];
+  earnings: { month: string; count: number; benefit: number }[];
   version: number;
   demo: boolean;
   role: Role;

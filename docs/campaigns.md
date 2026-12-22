@@ -35,3 +35,11 @@ Demonstrations never dispatch to providers. Do not enable external routing until
 ## Reproduction
 
 Run tsx scripts/test-campaign-engine.ts without a database for the in-memory permission, mailbox, scheduling and connector tests. Run node scripts/test-campaigns.cjs http://127.0.0.1:3187 against a clean local production build with DEMO_MODE=false, DEMO_SIGN_IN=true, a temporary AUTH_SECRET, and playwright-core plus Chrome available. The browser uses the displayed forms for every data change. For the reviewed Vercel example, run node scripts/test-campaigns.cjs https://www.settled360.com --private-demo --verify. No real participant credentials are used.
+
+## Reading the dashboards
+
+The organisation statement groups earned contributions by the month the sale entered Settled in Brisbane time. Only the organisation's verified member sales count. Rates are applied to the recorded fee at settlement. The earnings screen makes no claim about payouts.
+
+The Settled overview compares each agent's completed preparation and live listing stages against the seven-day and 21-day process targets. Expand Review for all eight stages, individual properties, late inspection reports and performance notes. Elapsed time includes weekends and dependencies on other people. It measures the process, not personal fault. Reopened stages are separate periods. The reported sale price comparison uses the seller's initial target by default. The optional guide is the last single-dollar price labelled Price guide in the agent's Ready To List email. Missing values and ranges are excluded. The percentage is the difference between total achieved and total benchmark divided by that benchmark for the same settled properties. In this demo the guides match the seller targets.
+
+An agent sees the same calculations for their own campaigns plus their next actions and feedback. Performance notes are derived from recorded activities. The agent, administrator and concierge can also write shared notes in the review. Those notes are kept separately from property emails, seller-facing activity and organisation reports. Role switching remains available only in the private demo.

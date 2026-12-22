@@ -22,6 +22,7 @@ import {
   type Stats,
 } from "./model";
 import { extract } from "./extract";
+import { monthlyEarnings } from "./performance";
 export type Actor = {
   role: Role;
   demo: boolean;
@@ -211,6 +212,12 @@ function visible(b: Book, a: Actor) {
     return b.sales.filter((s) => (demo ? s.id === scope : s.sellerId === id));
   return b.sales;
 }
+function ownAgent(agent: Book["agents"][number], actor: Actor) {
+  return (
+    actor.role === "agent" &&
+    (actor.demo ? agent.id === actor.scope : agent.userId === actor.id)
+  );
+}
 export function view(
   b: Book,
   a: Actor,
@@ -259,6 +266,11 @@ export function view(
         }));
   return {
     version: b.version,
+    earnings: owner ? monthlyEarnings(data) : [],
+    reviews: (b.reviews || []).filter(
+      (note) =>
+        staff || b.agents.some((x) => x.id === note.agentId && ownAgent(x, a)),
+    ),
     asOf,
     demo: a.demo,
     role: a.role,
@@ -275,10 +287,13 @@ export function view(
       : staff
         ? b.agents
         : b.agents
-            .filter(
-              (x) => a.role === "seller" || data.some((s) => s.agent === x.id),
-            )
-            .map((x) => ({ ...x, email: "", phone: "", userId: "" })),
+            .filter((x) => a.role === "seller" || ownAgent(x, a))
+            .map((x) => ({
+              ...x,
+              email: a.role === "agent" ? x.email : "",
+              phone: a.role === "agent" ? x.phone : "",
+              userId: "",
+            })),
   };
 }
 export function mutate(
@@ -339,6 +354,26 @@ export function mutate(
     "Choose a valid Brisbane date.",
   );
   if (demo && (!b.asOf || b.asOf < at)) b.asOf = at;
+  if (kind === "review") {
+    const agent = b.agents.find((x) => x.id === p.agentId);
+    check(
+      agent &&
+        (staff || ownAgent(agent, a)) &&
+        (role === "agent" || role === "admin" || role === "coordinator"),
+      "You cannot add feedback for this agent.",
+      403,
+    );
+    const notes = (b.reviews ??= []);
+    check(notes.length < 2000, "This portfolio has reached its note limit.");
+    notes.push({
+      id: uid(),
+      agentId: agent.id,
+      at,
+      author: role,
+      text: str(p, "text", 1200),
+    });
+    return;
+  }
   if (kind === "clock") {
     allow(demo && role === "admin");
     check(at === b.asOf, "The portfolio clock can only advance.");

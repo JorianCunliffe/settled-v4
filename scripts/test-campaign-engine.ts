@@ -15,6 +15,12 @@ import {
   attention,
 } from "../src/lib/campaigns/model";
 import { fields, extract, prompt } from "../src/lib/campaigns/extract";
+import {
+  monthlyEarnings,
+  prices,
+  reference,
+  review,
+} from "../src/lib/campaigns/performance";
 import { pinDatabaseTls } from "../src/lib/seller-journey-db";
 import { journeyStates } from "../src/lib/seller-journey";
 import { hash, transaction } from "../src/lib/integrations/state";
@@ -142,6 +148,100 @@ async function test() {
         "test",
       ),
     /changed/,
+  );
+  const agentId = b.agents[0].id;
+  write("admin", "review", { agentId, text: "Private review" });
+  write("agent", "review", { agentId, text: "Private reply" });
+  assert.equal(view(b, actor("coordinator"), false, false).reviews.length, 2);
+  assert.equal(view(b, actor("agent"), false, false).reviews.length, 2);
+  assert.equal(
+    s.history.some((e) => e.action.includes("Private")),
+    false,
+  );
+  for (const user of [actor("seller"), owner, actor("agent", "another")]) {
+    const dto = view(b, user, false, false);
+    assert.equal(dto.reviews.length, 0);
+    assert.doesNotMatch(JSON.stringify(dto), /Private review|Private reply/);
+    assert.throws(
+      () =>
+        mutate(
+          structuredClone(b),
+          user,
+          {
+            kind: "review",
+            agentId,
+            text: "Hidden",
+            version: String(b.version),
+          },
+          false,
+          "test",
+        ),
+      /feedback/,
+    );
+  }
+  const closed = structuredClone(s);
+  closed.sold = {
+    price: 1100,
+    benefit: 22.2,
+    rate: 5,
+    fee: 444,
+    saving: 75,
+    date: "2026-11-26",
+  };
+  closed.journey.timeline = [
+    {
+      to: "prep_in_progress",
+      from: "agent_appointed",
+      actor: "agent",
+      at: "2026-11-20T15:00:00Z",
+      note: "",
+    },
+    {
+      from: "prep_in_progress",
+      to: "ready_for_listing",
+      actor: "agent",
+      at: "2026-11-29T15:00:00Z",
+      note: "",
+    },
+    {
+      from: "under_offer",
+      to: "settled",
+      actor: "coordinator",
+      at: "2026-11-30T15:00:00Z",
+      note: "",
+    },
+  ];
+  const aReview = review([closed, s], "2026-12-01T00:00:00Z", "target");
+  assert.equal(aReview.prep.mean, 216);
+  assert.equal(aReview.prep.target, 168);
+  assert.equal(aReview.results.change?.percent, "+10.0%");
+  assert.equal(aReview.results.count, 1);
+  assert.equal(prices([closed], "guide").count, 0);
+  closed.journey.currentState = "ready_for_listing";
+  communicate(
+    closed,
+    "2026-11-29T15:00:00Z",
+    "agent",
+    "Listing",
+    "Price guide: $1,250",
+    false,
+  );
+  assert.equal(prices([closed], "guide").change?.percent, "−12.0%");
+  communicate(
+    closed,
+    "2026-11-29T16:00:00Z",
+    "agent",
+    "Listing",
+    "Price guide: $1,250 to $1,400",
+    false,
+  );
+  assert.equal(reference(closed, "guide"), null);
+  assert.deepEqual(
+    monthlyEarnings([closed, s, { ...closed, verified: false }]),
+    [{ month: "2026-12", count: 1, benefit: 22.2 }],
+  );
+  console.log(
+    "PASS feedback access, monthly settlement attribution, target and guide deltas, timing baselines",
   );
   for (const stage of journeyStates) {
     for (const role of ["seller", "agent"] as const) {

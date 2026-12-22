@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 module.exports = async function capture(page, stem) {
   await page.evaluate(async () => {
     await document.fonts.ready;
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   });
   const triggers = page.locator("button[data-finance]:visible");
   const regions = await triggers.evaluateAll((buttons) =>
@@ -14,8 +14,8 @@ module.exports = async function capture(page, stem) {
       return {
         label: b.innerText.trim(),
         metric: b.dataset.finance,
-        x,
-        y,
+        x: x + window.scrollX,
+        y: y + window.scrollY,
         width,
         height,
       };
@@ -40,7 +40,7 @@ module.exports = async function capture(page, stem) {
     fs.writeFileSync(stem + ".finance.json", JSON.stringify(regions));
   await page.evaluate(() => {
     document.activeElement.blur();
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   });
   await page.mouse.move(0, 0);
   await page.screenshot({

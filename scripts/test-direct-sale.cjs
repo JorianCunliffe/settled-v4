@@ -115,6 +115,30 @@ if (live) assert.equal(process.argv[3], "--private-demo");
     await complete("seller");
     await complete("coordinator");
     await advance("Complete settlement", { date: "2026-12-23", saving: 0 });
+    await as("seller");
+    assert(await btn("Complete my tasks").isDisabled());
+    const draft = await read(),
+      saleId = draft.sales.at(-1).id;
+    const missing = await p.request.post(
+      origin + "/api/campaigns?view=seller&scope=" + saleId,
+      {
+        data: {
+          id: saleId,
+          kind: "task",
+          title: "all",
+          at: "2026-12-23T15:00",
+          version: String(draft.version),
+        },
+      },
+    );
+    assert.equal(missing.status(), 409);
+    assert.match((await missing.json()).message, /public comment/);
+    await p.getByRole("radio", { name: "4 stars" }).check();
+    assert(await btn("Save rating").isDisabled());
+    await p
+      .locator("textarea[name=comment]")
+      .fill("The platform kept our direct sale on schedule.");
+    await act(() => btn("Save rating").click());
     await complete("seller");
     await as("admin");
     await p.locator("[data-finance=commissions]").click();
@@ -125,6 +149,9 @@ if (live) assert.equal(process.argv[3], "--private-demo");
     await btn("Close ×").click();
     const after = await read(),
       sale = after.sales.at(-1);
+    assert(
+      !after.publicRatings.some((r) => r.comment.includes("our direct sale")),
+    );
     assert(sale.direct && !sale.agent && !sale.journey.appointedAgentId);
     assert(
       sale.mail.every(

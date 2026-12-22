@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { stateMeta, transitionJourney, type JourneyActor, type JourneyState } from "@/lib/seller-journey";
+import {finalPrompt,hasFinal} from "@/lib/campaigns/ratings";
+import {planFeedback} from "@/lib/campaigns/portal-feedback";
 import { demoOwner, privateSale } from "@/lib/demo-sale";
 import {
   applyTask,
@@ -106,6 +108,12 @@ export async function PATCH(request: NextRequest) {
 
   try {
     const owner = await demoOwner();
+    if (state === "settled" && body.done && task.owner==="seller") {
+      const plan=await planFeedback("seller");
+      if (body.journeyId!==plan.journeyId||!hasFinal(plan.feedback)) {
+        return NextResponse.json({message:finalPrompt},{status:409});
+      }
+    }
     const update = {
       journeyId: body.journeyId,
       state,

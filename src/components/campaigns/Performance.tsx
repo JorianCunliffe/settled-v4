@@ -17,6 +17,7 @@ import {
   review,
   type Benchmark,
 } from "@/lib/campaigns/performance";
+import { RatingList, Score } from "./SellerRatings";
 import { Financial } from "./Financial";
 import css from "./Dashboard.module.scss";
 
@@ -361,6 +362,7 @@ export function AgentReview({ d, send, by, set }: Props) {
         </Financial>
         <Timing r={r} />
       </div>
+      <RatingList rows={d.publicRatings.filter((r) => r.agentId === a.id)} />
       <Feedback d={d} r={r} agent={a} send={send} by={by} />
     </section>
   );
@@ -417,6 +419,11 @@ export function Comparison({
               >
                 <span>
                   <b>{a.name}</b>
+                  <small>
+                    <Score
+                      rows={d.publicRatings.filter((r) => r.agentId === a.id)}
+                    />
+                  </small>
                   <small>
                     {s.active} active · {s.closed} settled
                   </small>
@@ -489,6 +496,9 @@ export function Comparison({
                       </div>
                     ))}
                   </details>
+                  <RatingList
+                    rows={d.publicRatings.filter((r) => r.agentId === a.id)}
+                  />
                   <Feedback agent={a} d={d} send={send} r={results} by={by} />
                 </div>
               )}

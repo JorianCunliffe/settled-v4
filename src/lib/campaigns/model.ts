@@ -1,3 +1,4 @@
+import type { SellerFeedback, PublicRating } from "./ratings";
 import { sumMoney, retained, type Commission } from "./commission";
 import {
   journeyStates,
@@ -130,6 +131,7 @@ export type ReviewNote = {
   text: string;
 };
 export type Book = {
+  sellerFeedback?: Record<string, SellerFeedback>;
   reviews?: ReviewNote[];
   version: number;
   groups: Group[];
@@ -360,6 +362,9 @@ export function aggregate(sales: Campaign[], at: string) {
 }
 export type Summary = ReturnType<typeof aggregate>;
 export type Dashboard = {
+  sellerFeedback: Record<string, SellerFeedback>;
+  publicRatings: PublicRating[];
+  portalNotes?: { seller: string; note: import("./ratings").PrivateNote }[];
   reviews: ReviewNote[];
   statement: {
     month: string;

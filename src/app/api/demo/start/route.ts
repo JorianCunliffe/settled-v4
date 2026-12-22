@@ -43,6 +43,7 @@ export async function POST(request: NextRequest) {
     await transaction(owner, (store) => {
       store.demoSale = buildDemoJourney(state);
       delete store.demoPreview;
+      delete store.portalFeedback;
     });
   } else {
     await resetStoredJourney(state);

@@ -31,6 +31,8 @@ import {
 import { prompt } from "@/lib/campaigns/extract";
 import css from "./Dashboard.module.scss";
 import { Financial, CommissionField, type Metric } from "./Financial";
+import { CampaignRatings, RatingList, PrivateInbox } from "./SellerRatings";
+import { hasFinal, finalPrompt } from "@/lib/campaigns/ratings";
 import { Earnings, Comparison, AgentReview, Delta } from "./Performance";
 import {
   reference,
@@ -239,6 +241,9 @@ function Setup({ d, send }: { d: Data; send: Submit }) {
             <small>
               {a.email} · {a.phone}
             </small>
+            <RatingList
+              rows={d.publicRatings.filter((r) => r.agentId === a.id)}
+            />
           </details>
         ))}
         <details open={!d.agents.length}>
@@ -264,6 +269,18 @@ function Start({ d, send }: Context) {
       <p>
         Nominate an agent or sell directly through Settled for a 1% commission.
       </p>
+      {!!d.agents.length && (
+        <details open={!!d.publicRatings.length}>
+          <summary>Compare seller ratings</summary>
+          {d.agents.map((a) => (
+            <RatingList
+              key={a.id}
+              rows={d.publicRatings.filter((r) => r.agentId === a.id)}
+              title={a.name + " · " + a.agency}
+            />
+          ))}
+        </details>
+      )}
       <Form kind="start" title="Open sale" send={send}>
         <Field name="name" label="Seller name" />
         <Field name="email" label="Seller email" type="email" />
@@ -372,6 +389,7 @@ function Portfolio({
               ],
             ]}
           />
+          <PrivateInbox d={d} choose={choose} />
           {staff ? (
             <Comparison d={d} send={send} by={by} set={setBy} choose={choose} />
           ) : (
@@ -536,6 +554,11 @@ type Detail = Context & { s: Campaign };
 function Workflow({ d, send, s }: Detail) {
   const j = s.journey,
     stage = j.currentState;
+  const awaitingReview =
+    stage === "settled" &&
+    d.role === "seller" &&
+    !s.sold?.closed &&
+    !hasFinal(d.sellerFeedback[s.id]);
   const tasks = j.checklist.filter((t) => t.state === stage);
   const mine = tasks.filter((t) => t.owner === d.role && !t.done);
   const moves = campaignMoves(s, d.role as JourneyActor);
@@ -552,7 +575,7 @@ function Workflow({ d, send, s }: Detail) {
               {tasks.filter((t) => t.done).length} / {tasks.length}
             </span>
           </div>
-          <p>{nextAction(s)}</p>
+          <p>{awaitingReview ? finalPrompt : nextAction(s)}</p>
           {tasks.map((t) => (
             <div className={css.line} key={t.title}>
               <span>
@@ -563,6 +586,7 @@ function Workflow({ d, send, s }: Detail) {
               {!t.done && t.owner === d.role && (
                 <button
                   className={css.secondary}
+                  disabled={awaitingReview && mine.length === 1}
                   onClick={() => send("task", { title: t.title })}
                 >
                   Done
@@ -573,6 +597,7 @@ function Workflow({ d, send, s }: Detail) {
           {mine.length > 1 && (
             <button
               className={css.primary}
+              disabled={awaitingReview}
               onClick={() => send("task", { title: "all" })}
             >
               Complete my tasks
@@ -1294,7 +1319,22 @@ export default function Dashboard({ start }: { start: string }) {
                 {t}
               </button>
             ))}
+            {d.role === "seller" && (
+              <button
+                type="button"
+                onClick={() =>
+                  document
+                    .getElementById("seller-review")
+                    ?.scrollIntoView({ block: "start" })
+                }
+              >
+                Rate &amp; comment ↓
+              </button>
+            )}
           </div>
+        )}
+        {s && s.journey.currentState === "settled" && d.role === "seller" && (
+          <CampaignRatings key={s.id} {...args} s={s} />
         )}
         <div
           key={
@@ -1343,6 +1383,14 @@ export default function Dashboard({ start }: { start: string }) {
             <Portfolio {...args} choose={(x) => go(x.id, "Journey")} />
           )}
         </div>
+        {s &&
+          !(s.journey.currentState === "settled" && d.role === "seller") && (
+            <CampaignRatings
+              key={d.role + s.id + s.journey.currentState}
+              {...args}
+              s={s}
+            />
+          )}
         <footer>
           {d.demo
             ? "Demonstration only. People, correspondence, timing and benefits are simulated. Sold dates and prices link to public sources where available."

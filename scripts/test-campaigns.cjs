@@ -549,6 +549,23 @@ const headless = !live || process.argv.includes("--headless");
           "Handover finished",
           "The handover is complete.\nFunds: Receipt confirmed in the simulation\nKeys: Collected\nOutstanding: None",
         );
+        await section("Journey");
+        assert(await button("Complete my tasks").isDisabled());
+        await p
+          .getByRole("radio", { name: i === 1 ? "4 stars" : "5 stars" })
+          .check();
+        await p
+          .locator("textarea[name=comment]")
+          .fill(
+            [
+              "The handover was straightforward. We knew what to bring and when to collect the keys.",
+              "The offer advice was helpful. Earlier inspection updates would have helped us plan.",
+              "We had clear answers on finance and the final inspection.",
+              "The agent explained each offer and kept our solicitor informed.",
+              "We always knew what was happening next.",
+            ][i],
+          );
+        await record("Save rating");
         await tasks("seller");
         if (i === 0) {
           await save("03-First-sale");

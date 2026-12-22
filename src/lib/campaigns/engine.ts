@@ -3,6 +3,7 @@ import {
   buildDemoJourney,
   stateMeta,
   transitionJourney,
+  type SellerJourney,
   type JourneyActor,
 } from "../seller-journey";
 import {
@@ -24,6 +25,14 @@ import {
 } from "./model";
 import { extract } from "./extract";
 import { monthlyEarnings } from "./performance";
+import {
+  emptyFeedback,
+  finalPrompt,
+  hasFinal,
+  publicRatings,
+  reached,
+  type SellerFeedback,
+} from "./ratings";
 import { settlement } from "./commission";
 
 function agencyBasisPoints(p: Input) {
@@ -230,6 +239,32 @@ function ownAgent(agent: Book["agents"][number], actor: Actor) {
     (actor.demo ? agent.id === actor.scope : agent.userId === actor.id)
   );
 }
+export function saveSellerFeedback(
+  feedback: SellerFeedback,
+  journey: SellerJourney,
+  p: Input,
+  at: string,
+) {
+  const stage = reached(journey).find((state) => state === p.stage);
+  check(stage, "Choose a stage that this sale has reached.");
+  if (p.kind === "privateNote") {
+    check(
+      feedback.notes.length < 100,
+      "The private note limit for this sale has been reached.",
+    );
+    feedback.notes.push({ stage, at, text: str(p, "text", 2000) });
+    return;
+  }
+  check(p.kind === "rating", "Unknown review action.");
+  const stars = num(p, "stars", 1, 5);
+  const comment = str(p, "comment", 1200, true);
+  check(stage !== "settled" || !!comment, finalPrompt);
+  const row = { stage, stars, comment };
+  const previous = feedback.ratings.findIndex((r) => r.stage === stage);
+  if (previous < 0) feedback.ratings.push(row);
+  else feedback.ratings[previous] = row;
+}
+
 export function view(
   b: Book,
   a: Actor,
@@ -298,6 +333,29 @@ export function view(
         }));
   return {
     version: b.version,
+    // Private notes never travel in a campaign, history entry or agent-facing DTO.
+    sellerFeedback: Object.fromEntries(
+      sales.flatMap((s) => {
+        const record = b.sellerFeedback?.[s.id];
+        if (
+          !record ||
+          (!record.ratings.length && a.role !== "admin" && a.role !== "seller")
+        )
+          return [];
+        if (a.role === "admin" || a.role === "seller") return [[s.id, record]];
+        if (a.role === "agent" && !s.journey.appointedAgentId) return [];
+        return [[s.id, { ratings: record.ratings, notes: [] }]];
+      }),
+    ),
+    publicRatings: owner
+      ? []
+      : (a.role === "seller" ? b.sales : data).flatMap((s) =>
+          publicRatings(
+            s.direct ? "" : s.journey.appointedAgentId || "",
+            b.sellerFeedback?.[s.id],
+          ),
+        ),
+
     statement: owner
       ? data.flatMap((s) => {
           const at = s.journey.timeline.find((t) => t.to === "settled")?.at;
@@ -514,6 +572,12 @@ export function mutate(
     at >= s.last && (!s.mail.length || at >= s.mail[s.mail.length - 1].at),
     "Choose a time after the last activity.",
   );
+  if (kind === "rating" || kind === "privateNote") {
+    allow(role === "seller");
+    const feedback = ((b.sellerFeedback ??= {})[s.id] ??= emptyFeedback());
+    saveSellerFeedback(feedback, s.journey, p, at);
+    return;
+  }
   tick(s, at, relay);
   const j = s.journey;
   const stage = j.currentState;
@@ -584,6 +648,11 @@ export function mutate(
         (p.title === t.title || p.title === "all"),
     );
     allow(tasks.length > 0);
+    if (
+      stage === "settled" &&
+      j.checklist.every((t) => t.state !== stage || t.done || tasks.includes(t))
+    )
+      check(hasFinal(b.sellerFeedback?.[s.id]), finalPrompt, 409);
     for (const t of tasks) {
       if (live && !s.direct && t.owner === "agent")
         check(

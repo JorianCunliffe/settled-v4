@@ -54,6 +54,10 @@ export type Job = {
   startedAt?: string;
 };
 export interface Workspace {
+  portalFeedback?: Record<
+    string,
+    import("../campaigns/portal-feedback").PortalRecord
+  >;
   campaigns?: import("../campaigns/model").Book;
   demoSale?: import("../seller-journey").SellerJourney;
   demoPreview?: import("../listings").CreatedListing;

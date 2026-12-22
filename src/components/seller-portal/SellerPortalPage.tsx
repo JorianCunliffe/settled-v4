@@ -1,5 +1,8 @@
 "use client";
 
+import { SellerEditor, RatingList } from "@/components/campaigns/SellerRatings";
+import { usePlanFeedback } from "./usePlanFeedback";
+import { reached, finalPrompt, averageRating } from "@/lib/campaigns/ratings";
 import Explainer from "@/components/landing/Explainer";
 import SaleProgress from "@/components/integrations/SaleProgress";
 import SettledLogo from "@/components/common/SettledLogo";
@@ -303,11 +306,19 @@ export default function SellerPortalPage() {
   // Exactly one control per render is the recommended next step: the agent choice, the
   // viewer's own forward move, or switching to whoever is up next.
   const hasRecommendation = isChoosingAgent || forwardActions.length > 0 || Boolean(nextMove && canSwitch);
-  const recommendedCandidate = getRecommendedCandidate(journey);
+  const plan = usePlanFeedback(journey, actor, !!sessionUser && !isLoading);
+  const scoredJourney = {
+    ...journey,
+    agentCandidates: journey.agentCandidates.map(candidate => {
+      const score = averageRating((plan.data?.publicRatings || []).filter(r => r.agentId === candidate.id));
+      return score ? { ...candidate, rating: Number(score) } : candidate;
+    }),
+  };
+  const recommendedCandidate = getRecommendedCandidate(scoredJourney);
   const candidateOrder = recommendedCandidate
-    ? [recommendedCandidate, ...journey.agentCandidates.filter((c) => c.id !== recommendedCandidate.id)]
-    : journey.agentCandidates;
-  const topRating = Math.max(...journey.agentCandidates.map((candidate) => candidate.rating));
+    ? [recommendedCandidate, ...scoredJourney.agentCandidates.filter((c) => c.id !== recommendedCandidate.id)]
+    : scoredJourney.agentCandidates;
+  const topRating = Math.max(...scoredJourney.agentCandidates.map((candidate) => candidate.rating));
   const recommendedReason = recommendedCandidate
     ? [
         isLocalToProperty(journey, recommendedCandidate) ? `local to ${recommendedCandidate.suburb}` : null,
@@ -325,7 +336,8 @@ export default function SellerPortalPage() {
   const canViewPrevious = viewIndex > 0;
   const canViewNext = viewIndex < totalStages - 1;
   const showAgentNotes = actor === "agent";
-  const busy = isSubmitting || isCreatingListing || Boolean(uploadingDoc || savingTask);
+  const needsReview = journey.currentState === "settled" && !plan.data?.finalSubmitted;
+  const busy = plan.busy || isSubmitting || isCreatingListing || Boolean(uploadingDoc || savingTask);
   const { helpVideo } = viewMeta;
   const videoAssets = getStepVideoAssets(viewState, helpVideo.url);
   const stepVideoRef = useRef<HTMLVideoElement>(null);
@@ -752,6 +764,9 @@ export default function SellerPortalPage() {
                               ) : null}
                             </div>
                             <span className={styles.rating}>{candidate.rating.toFixed(1)}</span>
+                            {plan.data?.publicRatings.some(r => r.agentId === candidate.id) && (
+                              <RatingList rows={plan.data.publicRatings.filter(r => r.agentId === candidate.id)} />
+                            )}
                             {isConfirming ? (
                               <div className={styles.confirmRow}>
                                 <span>
@@ -833,8 +848,8 @@ export default function SellerPortalPage() {
                         </>
                       ) : (
                         <span>
-                          <strong>This sale is complete</strong>
-                          Every step from intake to settlement is recorded in the activity history below.
+                          <strong>{needsReview || viewDoneCount < viewChecklist.length ? "Settlement recorded" : "This sale is complete"}</strong>
+                          {needsReview ? (actor === "seller" ? finalPrompt : "Waiting for the seller’s final review.") : "The activity history records each step of the sale."}
                         </span>
                       )}
                     </div>
@@ -895,6 +910,18 @@ export default function SellerPortalPage() {
               {error ? <p className={styles.errorNote}>{error}</p> : null}
             </section>
 
+            {plan.error && <p role="alert" className={styles.errorNote}>{plan.error}</p>}
+            {actor === "seller" && plan.data?.feedback && reached(journey).includes(viewState) && (
+              <section className={styles.panel}>
+                <fieldset disabled={plan.busy} style={{border:0,padding:0,minWidth:0}}>
+                  <SellerEditor key={viewState} journey={journey} initial={viewState} agent={appointedAgent?.name} send={plan.send} feedback={plan.data.feedback} />
+                </fieldset>
+              </section>
+            )}
+            {actor === "agent" && appointedAgent && plan.data && (
+              <section className={styles.panel}><RatingList rows={plan.data.publicRatings.filter(r => r.agentId === appointedAgent.id)} /></section>
+            )}
+            {actor === "seller" && !sessionUser && isDemo && <p><Link href="/signin">Sign in to leave a rating or send Settled a private note</Link></p>}
             <section className={styles.panel}>
               <div className={styles.panelHeading}>
                 <h2>Checklist for this step</h2>
@@ -914,7 +941,7 @@ export default function SellerPortalPage() {
                           className={styles.taskCheck}
                           aria-label={item.title}
                           checked={savingTask === item.title ? !item.done : item.done}
-                          disabled={busy}
+                          disabled={busy || (needsReview && !item.done && actor === "seller")}
                           onChange={(event) => handleTask(item.title, event.target.checked)}
                         />
                       ) : (
@@ -1149,7 +1176,7 @@ export default function SellerPortalPage() {
                   }
                 >
                   <div className={styles.candidates}>
-                    {journey.agentCandidates.map((candidate) => (
+                    {scoredJourney.agentCandidates.map((candidate) => (
                       <div key={candidate.id} className={styles.candidate}>
                         <div className={styles.candidateTop}>
                           <div>
@@ -1164,6 +1191,9 @@ export default function SellerPortalPage() {
                             <span className={styles.rating}>{candidate.rating.toFixed(1)}</span>
                           )}
                         </div>
+                        {plan.data?.publicRatings.some(r => r.agentId === candidate.id) && (
+                          <RatingList rows={plan.data.publicRatings.filter(r => r.agentId === candidate.id)} />
+                        )}
                       </div>
                     ))}
                   </div>

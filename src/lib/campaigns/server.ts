@@ -5,6 +5,7 @@ import {
   sessionCookieName,
   verifySessionToken,
 } from "../session";
+import { portalNotes } from "./portal-feedback";
 import { upgradeDemoSales } from "./commission";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
@@ -136,6 +137,7 @@ export async function dashboard(req: Request, write: boolean) {
   const actor: Actor = { demo, id: user.id, role, scope };
   // Only the configured, read-only showcase can initialise a private workspace.
   const initial = demo && exampleId ? await getExample() : undefined;
+  const inbox = role === "admin" ? await portalNotes(token!, demo) : undefined;
   let snapshot: Book | undefined;
   const result = await transaction(key, (w) => {
     if (initial && !w.campaigns?.version)
@@ -167,6 +169,9 @@ export async function dashboard(req: Request, write: boolean) {
         403,
       );
       snapshot = structuredClone(b);
+      // The reusable demonstration must never carry a seller's private messages.
+      for (const record of Object.values(snapshot.sellerFeedback || {}))
+        record.notes = [];
     } else if (inputData) {
       const created = mutate(
         b,
@@ -181,7 +186,11 @@ export async function dashboard(req: Request, write: boolean) {
       const now = new Date().toISOString();
       for (const s of b.sales) tick(s, now, relay);
     }
-    return { ...view(b, actor, relay, ai), canFreeze: demo && !exampleId };
+    return {
+      ...view(b, actor, relay, ai),
+      portalNotes: inbox,
+      canFreeze: demo && !exampleId,
+    };
   });
   if (snapshot) {
     const key = randomUUID();

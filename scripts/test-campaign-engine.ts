@@ -263,6 +263,93 @@ async function test() {
   upgradeDemoSales([example]);
   assert.equal(example.sold?.commission?.total, 33);
   assert.equal(closed.sold.fee, 444);
+  // Test role boundaries using real account IDs, without the demo switcher.
+  {
+    const portfolio = structuredClone(b);
+    const sale = portfolio.sales[0];
+    const act = (
+      a: Actor,
+      kind: string,
+      fields: Record<string, unknown> = {},
+    ) =>
+      mutate(
+        portfolio,
+        a,
+        { id, kind, version: String(portfolio.version), ...fields },
+        false,
+        "test",
+      );
+    const reviewAs = (a: Actor) => view(portfolio, a, false, false);
+    const seller = actor("seller");
+    const stage = sale.journey.currentState;
+    const note = "Private settlement question";
+    const fields = { stage, stars: 4, comment: "Clear communication." };
+    for (const a of [
+      actor("agent"),
+      actor("coordinator"),
+      actor("admin"),
+      owner,
+      actor("seller", "other"),
+    ]) {
+      assert.throws(() => act(a, "rating", fields));
+      assert.throws(() => act(a, "privateNote", { stage, text: note }));
+    }
+    for (const stars of [0, 6, -1, 1.5, "", "NaN", true])
+      assert.throws(() => act(seller, "rating", { ...fields, stars }));
+    assert.throws(() => act(seller, "rating", { ...fields, stage: "settled" }));
+    act(seller, "privateNote", { stage, text: note });
+    assert.equal(reviewAs(seller).sellerFeedback[id].notes.length, 1);
+    assert.equal(
+      reviewAs(actor("admin")).sellerFeedback[id].notes[0].text,
+      note,
+    );
+    for (const a of [
+      actor("agent"),
+      owner,
+      actor("coordinator"),
+      actor("seller", "other"),
+    ])
+      assert(!JSON.stringify(reviewAs(a)).includes(note));
+    assert(!JSON.stringify(sale).includes(note));
+    act(seller, "rating", fields);
+    assert.equal(reviewAs(seller).publicRatings.length, 0);
+    sale.journey.appointedAgentId = sale.agent;
+    act(seller, "rating", { ...fields, stars: "5" });
+    assert.deepEqual(reviewAs(actor("seller", "other")).publicRatings, [
+      { ...fields, agentId: sale.agent, stars: 5 },
+    ]);
+    assert.equal(reviewAs(actor("agent")).publicRatings.length, 1);
+    assert.equal(reviewAs(actor("agent", "other")).publicRatings.length, 0);
+    assert.equal(reviewAs(owner).publicRatings.length, 0);
+    sale.journey.currentState = "settled";
+    sale.journey.timeline.push({
+      ...closed.journey.timeline[2],
+      at: new Date().toISOString(),
+    });
+    sale.sold = structuredClone(closed.sold);
+    assert.throws(
+      () => act(seller, "task", { title: "all" }),
+      /public comment/,
+    );
+    act(seller, "task", { title: "Confirm receipt of settlement funds" });
+    assert.throws(
+      () =>
+        act(seller, "task", { title: "Hand over keys and property access" }),
+      /public comment/,
+    );
+    assert.throws(() =>
+      act(seller, "rating", { stage: "settled", stars: 5, comment: "   " }),
+    );
+    assert.equal(sale.sold.closed, undefined);
+    act(seller, "rating", { ...fields, stage: "settled" });
+    act(seller, "task", { title: "all" });
+    assert(sale.sold.closed);
+    assert.equal(reviewAs(actor("agent")).publicRatings.length, 2);
+    assert(!JSON.stringify(reviewAs(actor("agent"))).includes(note));
+    console.log(
+      "PASS seller-only ratings, stage validation, private notes, public projection, final handover and edits",
+    );
+  }
   const aReview = review([closed, s], "2026-12-01T00:00:00Z", "target");
   assert.equal(aReview.prep.mean, 216);
   assert.equal(aReview.prep.target, 168);

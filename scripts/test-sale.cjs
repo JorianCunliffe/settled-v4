@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 
 const origin = process.argv[2];
 const live = origin === "https://www.settled360.com" && process.argv[3] === "--isolated-live";
-if (!live) assert.match(origin || "", /^http:\/\/localhost:\d+$/);
+if (!live) assert.match(origin || "", /^http:\/\/(localhost|127\.0\.0\.1):\d+$/);
 const roles = ["Seller", "Agent", "Concierge"];
 const stages = [
   "Seller Intake",
@@ -167,6 +167,29 @@ const owners = [2, 0, 1, 1, 2, 1, 2];
             await p.getByText("For agents:", { exact: true }).count(),
             0,
           );
+        if(role==="Seller"){
+          await p.getByRole("form",{name:"Seller rating"}).waitFor();
+          if(i===0){
+            const secret="Please help with our document checklist privately.";
+            await p.locator('textarea[name=text]').fill(secret);
+            await btn("Send private note").click();
+            await p.getByText("✓ Private note sent to Settled").waitFor();
+            const admin=await (await p.request.get(origin+"/api/campaigns?view=admin")).json();
+            assert(admin.portalNotes.some(row=>row.note.text===secret));
+            for(const path of ["/api/seller-journey","/api/seller-journey/feedback?actor=agent","/api/campaigns?view=agent","/api/campaigns?view=owner"]){
+               const r=await p.request.get(origin+path);assert(r.ok());assert(!(await r.text()).includes(secret));
+            }
+          }
+          if(i===7){
+            const submit=btn("Save rating");
+            assert(await p.getByRole("checkbox").first().isDisabled());
+            await p.getByRole("radio",{name:"5 stars"}).check();
+            assert(await submit.isDisabled());
+            await p.locator('textarea[name=comment]').fill("We had all the details we needed for handover.");
+            await submit.click();
+            await p.getByText(/Rating saved for Settled/).waitFor();
+          }
+        }
         const checks = p.getByRole("checkbox");
         for (const box of await checks.all()) {
           if (await box.isChecked()) continue;

@@ -17,6 +17,7 @@ import {
   review,
   type Benchmark,
 } from "@/lib/campaigns/performance";
+import { Financial } from "./Financial";
 import css from "./Dashboard.module.scss";
 
 type Send = (action: string, fields?: Record<string, string>) => void;
@@ -40,14 +41,20 @@ export function Earnings({ d }: { d: Dashboard }) {
       <div className={css.earnings}>
         <section className={css.feature}>
           <span className={css.eyebrow}>Your earnings to date</span>
-          <h2>{money(s.benefit)}</h2>
+          <h2>
+            <Financial d={d} metric="benefit">
+              {money(s.benefit)}
+            </Financial>
+          </h2>
           <p>
             Earned from {s.closed} settled {s.closed === 1 ? "sale" : "sales"}
           </p>
           <div className={css.divider} />
           <div className={css.between}>
             <span>{monthLabel(current)}</span>
-            <b>{money(thisMonth?.benefit || 0)}</b>
+            <Financial d={d} month={current} metric="benefit">
+              <b>{money(thisMonth?.benefit || 0)}</b>
+            </Financial>
           </div>
           <small>
             {d.demo
@@ -57,14 +64,18 @@ export function Earnings({ d }: { d: Dashboard }) {
         </section>
         <section>
           <h2>How you earn</h2>
-          <div className={css.line}>
-            <span>Your share of eligible Settled fees</span>
-            <b>{g.rate}%</b>
-          </div>
-          <div className={css.line}>
+          <Financial d={d} metric="benefit" direct={false} className={css.line}>
+            <span>Share of commission on agent sales</span>
+            <b>10%</b>
+          </Financial>
+          <Financial d={d} metric="benefit" direct={true} className={css.line}>
+            <span>Share of commission on direct sales</span>
+            <b>25%</b>
+          </Financial>
+          <Financial d={d} metric="average" className={css.line}>
             <span>Average earnings per settlement</span>
             <b>{s.closed ? money(s.benefit / s.closed) : "—"}</b>
-          </div>
+          </Financial>
           <div className={css.line}>
             <span>Sales still in progress</span>
             <b>{s.active}</b>
@@ -82,13 +93,19 @@ export function Earnings({ d }: { d: Dashboard }) {
         </div>
         {d.earnings.length ? (
           d.earnings.map((row) => (
-            <div key={row.month} className={css.statement}>
+            <Financial
+              d={d}
+              metric="benefit"
+              month={row.month}
+              key={row.month}
+              className={css.statement}
+            >
               <b>{monthLabel(row.month)}</b>
               <span>
                 {row.count} {row.count === 1 ? "settlement" : "settlements"}
               </span>
               <strong>{money(row.benefit)}</strong>
-            </div>
+            </Financial>
           ))
         ) : (
           <p>There are no eligible settlements yet.</p>
@@ -102,7 +119,9 @@ export function Earnings({ d }: { d: Dashboard }) {
         <span>
           {s.reports} report {s.reports === 1 ? "request" : "requests"}
         </span>
-        <span>{money(s.saving)} saved by members</span>
+        <Financial d={d} metric="saving">
+          {money(s.saving)} saved by members
+        </Financial>
       </section>
     </>
   );
@@ -331,7 +350,7 @@ export function AgentReview({ d, send, by, set }: Props) {
         <Baseline by={by} set={set} />
       </div>
       <div className={css.score}>
-        <div className={css.priceBand}>
+        <Financial d={d} metric={by} className={css.priceBand}>
           <small>Achieved vs {label(by)}</small>
           <Delta change={p.change} />
           <small>
@@ -339,7 +358,7 @@ export function AgentReview({ d, send, by, set }: Props) {
               ? money(p.actual) + " sold · " + money(p.base) + " benchmark"
               : "Awaiting comparable sales"}
           </small>
-        </div>
+        </Financial>
         <Timing r={r} />
       </div>
       <Feedback d={d} r={r} agent={a} send={send} by={by} />
@@ -354,7 +373,11 @@ export function Comparison({
   choose,
 }: { choose: (s: Campaign) => void } & Props) {
   const [open, expand] = useState("");
-  const r = review(d.sales, d.asOf, by);
+  const r = review(
+    d.sales.filter((s) => !s.direct),
+    d.asOf,
+    by,
+  );
   const p = r.results;
   return (
     <section>
@@ -474,7 +497,7 @@ export function Comparison({
         })}
       </div>
       {p.count ? (
-        <div className={css.total}>
+        <Financial d={d} metric={by} className={css.total}>
           <b>All comparable sales</b>
           <span>
             {p.hit} of {p.count} at or above {label(by)}
@@ -483,7 +506,7 @@ export function Comparison({
             {money(p.base)} → {money(p.actual)}
           </span>
           <Delta change={p.change} />
-        </div>
+        </Financial>
       ) : (
         <p>No settled sales with a comparable {label(by)}.</p>
       )}

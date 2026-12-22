@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, type ReactNode } from "react";
 import SettledLogo from "@/components/common/SettledLogo";
 import {
   roles,
+  campaignMoves,
   periods,
   local,
   stamp,
@@ -23,13 +24,13 @@ import {
   type Summary,
 } from "@/lib/campaigns/model";
 import {
-  getAvailableTransitions,
   stateMeta,
   actorLabels,
   type JourneyActor,
 } from "@/lib/seller-journey";
 import { prompt } from "@/lib/campaigns/extract";
 import css from "./Dashboard.module.scss";
+import { Financial, CommissionField, type Metric } from "./Financial";
 import { Earnings, Comparison, AgentReview, Delta } from "./Performance";
 import {
   reference,
@@ -102,16 +103,31 @@ function Form({
     </form>
   );
 }
-function Tiles({ items }: { items: (string | number)[][] }) {
+function Tiles({
+  items,
+  d,
+}: {
+  items: [string, string | number, string, Metric?][];
+  d?: Data;
+}) {
   return (
     <div className={css.tiles}>
-      {items.map(([label, n, description]) => (
-        <div key={label}>
-          <span>{label}</span>
-          <strong>{typeof n === "number" ? fmt(n) : n}</strong>
-          <small>{description}</small>
-        </div>
-      ))}
+      {items.map(([label, n, description, metric]) => {
+        const content = (
+          <>
+            <span>{label}</span>
+            <strong>{typeof n === "number" ? fmt(n) : n}</strong>
+            <small>{description}</small>
+          </>
+        );
+        return metric && d ? (
+          <Financial key={label} metric={metric} d={d}>
+            {content}
+          </Financial>
+        ) : (
+          <div key={label}>{content}</div>
+        );
+      })}
     </div>
   );
 }
@@ -194,23 +210,19 @@ function Setup({ d, send }: { d: Data; send: Submit }) {
               {g.name}
               <small>
                 {!d.demo && <small>Owner access ID · {g.id}</small>}
-                {g.summary.members} verified · {g.summary.closed} settled ·{" "}
-                {g.rate}% share
+                {g.summary.members} verified · {g.summary.closed} settled · 10%
+                of agent commissions · 25% of direct commissions
               </small>
             </div>
-            <b>{money(g.summary.benefit)}</b>
+            <Financial d={d} metric="benefit" org={g.id}>
+              <b>{money(g.summary.benefit)}</b>
+            </Financial>
           </div>
         ))}
         <details open={!d.groups.length}>
           <summary>Add organisation</summary>
           <Form kind="group" title="Save organisation" send={send}>
             <Field name="name" label="Organisation name" />
-            <Field
-              name="rate"
-              label="Contribution (% of fee)"
-              type="number"
-              max={100}
-            />
           </Form>
         </details>
       </section>
@@ -249,40 +261,39 @@ function Start({ d, send }: Context) {
   return (
     <section>
       <h2>Start a sale</h2>
-      <p>Nominate an agent now. Confirm the appointment during matching.</p>
-      {!d.agents.length ? (
-        <p>Settled needs to add an agent first.</p>
-      ) : (
-        <Form kind="start" title="Open sale" send={send}>
-          <Field name="name" label="Seller name" />
-          <Field name="email" label="Seller email" type="email" />
-          <Field name="address" label="Property address" />
-          <Field name="description" label="Property details" />
-          <Field name="target" label="Target price ($)" type="number" />
-          <label>
-            Nominated agent
-            <select name="agent">
-              {d.agents.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name} · {a.agency}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Professional organisation
-            <select name="org">
-              <option value="">Independent</option>
-              {d.groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Field name="member" label="Member number (if applicable)" optional />
-        </Form>
-      )}
+      <p>
+        Nominate an agent or sell directly through Settled for a 1% commission.
+      </p>
+      <Form kind="start" title="Open sale" send={send}>
+        <Field name="name" label="Seller name" />
+        <Field name="email" label="Seller email" type="email" />
+        <Field name="address" label="Property address" />
+        <Field name="description" label="Property details" />
+        <Field name="target" label="Target price ($)" type="number" />
+        <label>
+          Sale route
+          <select name="agent">
+            {d.agents.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} · {a.agency}
+              </option>
+            ))}
+            <option value="direct">Direct through Settled · 1%</option>
+          </select>
+        </label>
+        <label>
+          Professional organisation
+          <select name="org">
+            <option value="">Independent</option>
+            {d.groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Field name="member" label="Member number (if applicable)" optional />
+      </Form>
     </section>
   );
 }
@@ -319,6 +330,7 @@ function Portfolio({
       ) : (
         <>
           <Tiles
+            d={d}
             items={[
               [
                 "Active sales",
@@ -326,14 +338,33 @@ function Portfolio({
                 s.alerts +
                   (s.alerts === 1 ? " needs attention" : " need attention"),
               ],
-              ["Settled homes", s.closed, money(s.volume) + " in sales"],
               [
-                staff ? "Settled income" : "Open homes",
-                staff ? money(s.fees) : s.opens,
-                staff
-                  ? money(s.benefit) + " partner share"
-                  : s.reported + " updates sent",
+                "Settled homes",
+                s.closed,
+                money(s.volume) + " in sales",
+                "volume",
               ],
+              staff
+                ? [
+                    "Total commissions",
+                    money(s.commissions),
+                    "Before distribution",
+                    "commissions",
+                  ]
+                : [
+                    "My commissions",
+                    money(s.agentShare),
+                    "65% of commission",
+                    "agentShare",
+                  ],
+              staff
+                ? [
+                    "Settled income",
+                    money(s.net),
+                    "After organisation share",
+                    "net",
+                  ]
+                : ["Open homes", s.opens, s.reported + " updates sent"],
               [
                 "Time to settlement",
                 s.closed ? duration(s.average) : "—",
@@ -374,17 +405,30 @@ function Portfolio({
             </section>
             {staff && (
               <section>
-                <h2>Settled income</h2>
-                <div className={css.line}>
-                  Fees earned<b>{money(s.fees)}</b>
-                </div>
-                <div className={css.line}>
-                  Organisation shares<b>{money(s.benefit)}</b>
-                </div>
-                <div className={css.line}>
-                  Retained before expenses<b>{money(s.fees - s.benefit)}</b>
-                </div>
-                <small>{money(s.saving)} in recorded member savings</small>
+                <h2>Commission breakdown</h2>
+                {(
+                  [
+                    ["commissions", "Total commissions"],
+                    ["agentShare", "Agent share"],
+                    ["fees", "Gross platform fees"],
+                    ["benefit", "Organisation share"],
+                    ["unallocated", "Unallocated organisation share"],
+                    ["net", "Settled income"],
+                    ["saving", "Recorded member savings"],
+                  ] as const
+                ).map(([key, label]) =>
+                  key === "unallocated" && !s.unallocated ? null : (
+                    <Financial
+                      key={key}
+                      metric={key}
+                      d={d}
+                      className={css.line}
+                    >
+                      <span>{label}</span>
+                      <b>{money(s[key])}</b>
+                    </Financial>
+                  ),
+                )}
               </section>
             )}
           </div>
@@ -425,7 +469,11 @@ function Portfolio({
                   {x.journey.propertyAddress.split(",").slice(1).join(",")}
                 </small>
               </span>
-              <span>{d.agents.find((a) => a.id === x.agent)?.name}</span>
+              <span>
+                {x.direct
+                  ? "Direct"
+                  : d.agents.find((a) => a.id === x.agent)?.name}
+              </span>
               <span>
                 <i className={x.sold ? css.pill : css.hot}>{status(x)}</i>
               </span>
@@ -462,7 +510,13 @@ function Portfolio({
         <section>
           <h2>Partner outcomes</h2>
           {d.partners.map((p) => (
-            <div className={css.line} key={p.id}>
+            <Financial
+              d={d}
+              metric="benefit"
+              org={p.id}
+              className={css.line}
+              key={p.id}
+            >
               <div>
                 {p.name}
                 <small>
@@ -471,7 +525,7 @@ function Portfolio({
                 </small>
               </div>
               <b>{money(p.summary.benefit)}</b>
-            </div>
+            </Financial>
           ))}
         </section>
       )}
@@ -484,7 +538,7 @@ function Workflow({ d, send, s }: Detail) {
     stage = j.currentState;
   const tasks = j.checklist.filter((t) => t.state === stage);
   const mine = tasks.filter((t) => t.owner === d.role && !t.done);
-  const moves = getAvailableTransitions(stage, d.role as JourneyActor);
+  const moves = campaignMoves(s, d.role as JourneyActor);
   const group = d.groups.find((g) => g.id === s.org);
   const target = reference(s, "target"),
     guide = reference(s, "guide");
@@ -553,7 +607,11 @@ function Workflow({ d, send, s }: Detail) {
                       type="url"
                       optional
                     />
-                    <Field name="fee" label="Settled fee ($)" type="number" />
+                    {s.direct ? (
+                      <p>Direct commission · 1% of sale price</p>
+                    ) : (
+                      <CommissionField />
+                    )}
                     <Field
                       name="saving"
                       label="Member saving ($)"
@@ -573,7 +631,12 @@ function Workflow({ d, send, s }: Detail) {
             Seller<b>{j.sellerName}</b>
           </div>
           <div className={css.line}>
-            Agent<b>{d.agents.find((a) => a.id === s.agent)?.name}</b>
+            Sale route
+            <b>
+              {s.direct
+                ? "Direct through Settled"
+                : d.agents.find((a) => a.id === s.agent)?.name}
+            </b>
           </div>
           <div className={css.line}>
             Seller target<b>{j.targetPrice}</b>
@@ -589,7 +652,8 @@ function Workflow({ d, send, s }: Detail) {
               <Delta change={difference(s.sold.price, target)} />
             </div>
           )}
-          {!d.demo &&
+          {!s.direct &&
+            !d.demo &&
             ["admin", "coordinator"].includes(d.role) &&
             !s.contactApproved && (
               <details>
@@ -640,6 +704,31 @@ function Workflow({ d, send, s }: Detail) {
                 </a>
               )}
               <p>{money(s.sold.saving)} recorded savings</p>
+              {s.sold.commission && (
+                <Financial
+                  d={d}
+                  metric="commissions"
+                  sale={s}
+                  className={css.line}
+                >
+                  <span>Commission · {s.sold.commission.percent}%</span>
+                  <b>{money(s.sold.commission.total)}</b>
+                </Financial>
+              )}
+              {d.demo &&
+                !s.direct &&
+                ["admin", "coordinator"].includes(d.role) && (
+                  <details>
+                    <summary>Edit example commission</summary>
+                    <Form
+                      kind="commission"
+                      title="Update commission"
+                      send={send}
+                    >
+                      <CommissionField percent={s.sold.commission?.percent} />
+                    </Form>
+                  </details>
+                )}
             </>
           ) : (
             <Form kind="note" send={send} title="Record update">
@@ -682,9 +771,12 @@ function Timeline({ d, s }: { d: Data; s: Campaign }) {
 }
 function CampaignTab({ d, s, send }: Detail) {
   const live = s.journey.currentState === "live_on_portals";
-  const agent = d.role === "agent" && live;
+  const agent =
+    (d.role === "agent" || (s.direct && d.role === "coordinator")) && live;
   const m = metrics(s);
-  const agentMail = s.mail.filter((m) => m.from === "agent").reverse();
+  const agentMail = s.mail
+    .filter((m) => m.from === (s.direct ? "system" : "agent"))
+    .reverse();
   const waiting = s.opens.some((o) => !o.reported);
   return (
     <>
@@ -785,7 +877,13 @@ function CampaignTab({ d, s, send }: Detail) {
             </button>
           )}
           {agent && waiting && (
-            <Form kind="report" title="Email inspection update" send={send}>
+            <Form
+              kind="report"
+              title={
+                s.direct ? "Send inspection update" : "Email inspection update"
+              }
+              send={send}
+            >
               <Field name="parties" label="Parties through" type="number" />
               <Field name="offers" label="Offers to date" type="number" />
               <Field name="feedback" label="Buyer feedback" />
@@ -795,7 +893,7 @@ function CampaignTab({ d, s, send }: Detail) {
         </section>
       </div>
       <section>
-        <h2>Agent communication summary</h2>
+        <h2>{s.direct ? "Platform updates" : "Agent communication summary"}</h2>
         {agentMail.slice(0, 5).map((x) => (
           <div key={x.id} className={css.line}>
             <div>
@@ -807,7 +905,9 @@ function CampaignTab({ d, s, send }: Detail) {
             </div>
           </div>
         ))}
-        {!agentMail.length && <p>Awaiting the first agent email.</p>}
+        {!s.direct && !agentMail.length && (
+          <p>Awaiting the first agent email.</p>
+        )}
       </section>
       <section>
         <h2>Offer register</h2>
@@ -862,7 +962,11 @@ function CampaignTab({ d, s, send }: Detail) {
 function Inbox({ d, s, send }: Detail) {
   const stage = s.journey.currentState;
   const [filter, setFilter] = useState("");
-  const party = d.role === "agent" || d.role === "seller" ? d.role : null;
+  const party = s.direct
+    ? null
+    : d.role === "agent" || d.role === "seller"
+      ? d.role
+      : null;
   const messages = s.mail
     .filter((m) => !filter || m.stage === filter)
     .reverse();
@@ -870,13 +974,17 @@ function Inbox({ d, s, send }: Detail) {
     <>
       <section>
         <h2>Property mailbox</h2>
-        <p>
-          Seller · {s.aliases.seller}
-          <br />
-          Agent · {s.aliases.agent}
-        </p>
+        {s.direct ? (
+          <p>Direct sale · Updates appear here in Settled.</p>
+        ) : (
+          <p>
+            Seller · {s.aliases.seller}
+            <br />
+            Agent · {s.aliases.agent}
+          </p>
+        )}
         <small>
-          {d.relay && s.contactApproved
+          {!s.direct && d.relay && s.contactApproved
             ? "Email relay enabled"
             : "Private in-app delivery only"}{" "}
           ·{" "}

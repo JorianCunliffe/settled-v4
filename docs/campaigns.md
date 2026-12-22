@@ -14,7 +14,15 @@ Public reported sold dates, prices and home attributes were transcribed on 22 De
 | 133 Cracknell Road, Tarragindi | 1 Dec 2026 | $1,330,000 | [Tarragindi sales](https://www.realestate.com.au/sold/in-tarragindi%2C%2Bqld%2B4121/list-1) |
 | 35 Esmonde Place, Coorparoo | 14 Dec 2026 | $1,910,000 | [Coorparoo sales](https://www.realestate.com.au/sold/property-house-in-4151/list-1) |
 
-All other data is illustrative, including sellers, agents, organisations, performance, savings, fee amounts, partner percentages, dates, inspections, messages, offers and confirmations. No agency or person is represented as having worked on these sales. The active homes are fictional. The directory holds example professional groups and agent profiles. A concierge confirms a membership and reported request count on the sale. Owners see aggregates for confirmed members only. Savings are entered at close. Contributions are calculated on the recorded Settled fee. The illustrative 5% and 4% rates have no commercial effect.
+All other data is illustrative, including sellers, agents, organisations, performance, savings, fee amounts, partner percentages, dates, inspections, messages, offers and confirmations. No agency or person is represented as having worked on these sales. The active homes are fictional. The directory holds example professional groups and agent profiles. A concierge confirms a membership and reported request count on the sale. Owners see aggregates and anonymous settlement lines for confirmed members only. Savings are entered at close.
+
+## Commission reporting
+
+For an agent sale, the concierge records the agreed commission percentage at settlement. Examples start at 2.5%. The agent receives 65% of the total commission. The gross Settled fee is 35%, of which ten percentage points of the original commission go to the professional organisation. Settled retains 25% of total commission before expenses. In the private demo, open a completed sale and select Edit example commission to change its rate.
+
+For a direct sale, select Direct through Settled at intake. The concierge manages preparation, inspection updates and offers in the platform. The seller retains the decision on each offer. Direct sales skip agent matching and appointment and are excluded from agent comparisons. Commission is fixed at 1% of the accepted price. Settled retains 75% and the organisation receives 25%.
+
+The server rounds to cents at each settlement and allocates the remainder to Settled. Without a verified organisation, its portion is shown as unallocated. Historical fees outside the demo remain as originally recorded. The reviewed Brisbane example uses five agent sales totalling $7,780,000. Its $194,500 of commissions comprises $126,425 for agents, $19,450 for organisations and $48,625 for Settled. Select any financial summary marked ↗ and expand a settlement to see the calculation.
 
 ## Operation
 
@@ -38,7 +46,7 @@ Run tsx scripts/test-campaign-engine.ts without a database for the in-memory per
 
 ## Reading the dashboards
 
-The organisation statement groups earned contributions by the month the sale entered Settled in Brisbane time. Only the organisation's verified member sales count. Rates are applied to the recorded fee at settlement. The earnings screen makes no claim about payouts.
+The organisation statement groups earned contributions by the month the sale entered Settled in Brisbane time. Only the organisation's verified member sales count. The statement shows the route, commission and organisation earnings for each settlement. The earnings screen makes no claim about payouts.
 
 The Settled overview compares each agent's completed preparation and live listing stages against the seven-day and 21-day process targets. Expand Review for all eight stages, individual properties, late inspection reports and performance notes. Elapsed time includes weekends and dependencies on other people. It measures the process, not personal fault. Reopened stages are separate periods. The reported sale price comparison uses the seller's initial target by default. The optional guide is the last single-dollar price labelled Price guide in the agent's Ready To List email. Missing values and ranges are excluded. The percentage is the difference between total achieved and total benchmark divided by that benchmark for the same settled properties. In this demo the guides match the seller targets.
 

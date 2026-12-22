@@ -24,11 +24,7 @@ fs.mkdirSync(out, { recursive: true });
     };
     const save = async (p, name) => {
       await p.keyboard.press("Control+Home");
-      await p.screenshot({
-        path: out + name + ".png",
-        fullPage: true,
-        animations: "disabled",
-      });
+      await require("./capture-financials.cjs")(p, out + name);
     };
     const anon = await browser.newPage();
     assert.equal(
@@ -137,7 +133,11 @@ fs.mkdirSync(out, { recursive: true });
       lateReports: 2,
       visits: 116,
       offers: 6,
-      benefit: 973,
+      commissions: 194500,
+      agentShare: 126425,
+      fees: 68075,
+      net: 48625,
+      benefit: 19450,
     }))
       assert.equal(d.summary[k], v, k);
     for (const a of d.agents) {
@@ -157,7 +157,7 @@ fs.mkdirSync(out, { recursive: true });
     for (const [i, g] of d.groups.entries()) {
       const v = await read(admin, "?view=owner&scope=" + g.id);
       assert.equal(v.summary.members, [5, 2][i]);
-      assert.equal(v.summary.benefit, [585, 388][i]);
+      assert.equal(v.summary.benefit, [10000, 9450][i]);
       assert.equal(v.summary.fees, 0);
       assert.equal(v.summary.volume, [4000000, 3780000][i]);
       assert(

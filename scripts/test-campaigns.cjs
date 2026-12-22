@@ -44,7 +44,7 @@ const records = [
     0,
     "property-house-in-ashgrove",
     1560000,
-    4400,
+    2.5,
     2100,
   ],
   [
@@ -57,7 +57,7 @@ const records = [
     0,
     "property-house-in-4151",
     1050000,
-    3500,
+    2.5,
     1550,
   ],
   [
@@ -70,7 +70,7 @@ const records = [
     1,
     "in-tarragindi%2C%2Bqld%2B4121",
     1820000,
-    4800,
+    2.5,
     2400,
   ],
   [
@@ -83,7 +83,7 @@ const records = [
     0,
     "in-tarragindi%2C%2Bqld%2B4121",
     1350000,
-    3800,
+    2.5,
     1850,
   ],
   [
@@ -96,7 +96,7 @@ const records = [
     1,
     "property-house-in-4151",
     1900000,
-    4900,
+    2.5,
     2700,
   ],
   [
@@ -168,11 +168,7 @@ const headless = !live || process.argv.includes("--headless");
     await ready();
     await p.keyboard.press("Escape");
     await p.keyboard.press("Control+Home");
-    await p.screenshot({
-      path: path.join(out, name + ".png"),
-      fullPage: true,
-      animations: "disabled",
-    });
+    await require("./capture-financials.cjs")(p, path.join(out, name));
     console.log("Saved", name, await controls.getAttribute("data-version"));
   };
   const click = async (name) => {
@@ -288,7 +284,7 @@ const headless = !live || process.argv.includes("--headless");
       await click("Directory");
       for (const [i, name] of orgs.entries()) {
         if (i) await p.getByText("Add organisation", { exact: true }).click();
-        await form("Save organisation", { name, rate: i ? 4 : 5 });
+        await form("Save organisation", { name });
       }
       for (const [i, [name, agency, suburb, specialty]] of agents.entries()) {
         if (i) await p.getByText("Add agent", { exact: true }).click();
@@ -316,7 +312,7 @@ const headless = !live || process.argv.includes("--headless");
           org,
           source,
           target,
-          fee,
+          commissionRate,
           saving,
         ],
       ] of records.entries()) {
@@ -543,7 +539,7 @@ const headless = !live || process.argv.includes("--headless");
           {
             date,
             source: "https://www.realestate.com.au/sold/" + source + "/list-1",
-            fee,
+            commissionRate,
             saving,
           },
         );

@@ -31,7 +31,49 @@ import {
   portal,
 } from "../src/lib/campaigns/server";
 
+import {
+  settlement,
+  retained,
+  sumMoney,
+  upgradeDemoSales,
+} from "../src/lib/campaigns/commission";
+
 async function test() {
+  const amounts = [1605000, 1065000, 1870000, 1330000, 1910000].map((price) =>
+    settlement(price, false, true),
+  );
+  assert.equal(sumMoney(amounts.map((s) => s.commission.total)), 194500);
+  assert.equal(sumMoney(amounts.map((s) => s.fee)), 68075);
+  assert.equal(sumMoney(amounts.map((s) => s.benefit)), 19450);
+  assert.equal(sumMoney(amounts.map((s) => s.commission.agent)), 126425);
+  assert.deepEqual(settlement(1000000, true, true, 999), {
+    fee: 10000,
+    benefit: 2500,
+    rate: 25,
+    commission: { percent: 1, total: 10000, agent: 0, unallocated: 0 },
+  });
+  assert.equal(settlement(1000000, false, true, 275).commission.total, 27500);
+  for (const bp of [0, 2.1, 10001])
+    assert.throws(() => settlement(1000000, false, true, bp));
+  for (const direct of [true, false])
+    for (const verified of [true, false])
+      for (const price of [999999, 999994, 1400015, 1605000, 2384321]) {
+        const x = settlement(price, direct, verified);
+        const net = retained({ ...x, price, date: "", source: "", saving: 0 });
+        assert.equal(
+          sumMoney([
+            net,
+            x.benefit,
+            x.commission.agent,
+            x.commission.unallocated,
+          ]),
+          x.commission.total,
+        );
+        assert.equal(x.benefit > 0, verified);
+      }
+  console.log(
+    "PASS commission allocation, direct rate, custom rates, rounding and unallocated shares",
+  );
   const url = "postgres://test.invalid/db?sslmode=require&test=1";
   assert.equal(pinDatabaseTls(url), url.replace("require", "verify-full"));
   assert.equal(
@@ -211,6 +253,13 @@ async function test() {
       note: "",
     },
   ];
+  const example = structuredClone(closed);
+  upgradeDemoSales([example]);
+  assert.equal(example.sold?.commission?.total, 27.5);
+  Object.assign(example.sold!, settlement(1100, false, true, 300));
+  upgradeDemoSales([example]);
+  assert.equal(example.sold?.commission?.total, 33);
+  assert.equal(closed.sold.fee, 444);
   const aReview = review([closed, s], "2026-12-01T00:00:00Z", "target");
   assert.equal(aReview.prep.mean, 216);
   assert.equal(aReview.prep.target, 168);

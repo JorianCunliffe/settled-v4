@@ -1,8 +1,11 @@
+import { sumMoney, retained, type Commission } from "./commission";
 import {
   journeyStates,
   stateMeta,
   actorLabels,
   getForwardTransition,
+  getAvailableTransitions,
+  type JourneyActor,
   type SellerJourney,
   type JourneyState,
 } from "../seller-journey";
@@ -16,7 +19,7 @@ export const roles = {
 };
 export type Role = keyof typeof roles;
 export type Party = "agent" | "seller";
-export type Group = { id: string; name: string; rate: number };
+export type Group = { id: string; name: string; rate?: number };
 export type Agent = {
   id: string;
   name: string;
@@ -93,6 +96,7 @@ export type Campaign = {
   verifiedAt?: string;
   reports: number;
   agent: string;
+  direct?: boolean;
   sellerId: string;
   contact: string;
   contactApproved?: boolean;
@@ -111,6 +115,7 @@ export type Campaign = {
     date: string;
     source: string;
     fee: number;
+    commission?: Commission;
     saving: number;
     benefit: number;
     rate: number;
@@ -185,7 +190,10 @@ export function periods(s: Campaign, asOf: string) {
       target,
       elapsed,
       over: Math.max(0, elapsed - target),
-      owner: actorLabels[responsible],
+      owner:
+        actorLabels[
+          s.direct && responsible === "agent" ? "coordinator" : responsible
+        ],
       reason: s.journey.timeline[i + 1]?.note || s.note,
     };
   });
@@ -219,16 +227,37 @@ export function status(s: Campaign) {
     return "Photography";
   return stateMeta[s.journey.currentState].label;
 }
+export function campaignMoves(s: Campaign, role?: JourneyActor) {
+  const stage = s.journey.currentState;
+  if (!s.direct) return getAvailableTransitions(stage, role);
+  const options =
+    stage === "intake"
+      ? getAvailableTransitions("agent_appointed")
+      : getAvailableTransitions(stage);
+  return options
+    .map((m) => ({
+      ...m,
+      actor: m.actor === "agent" ? ("coordinator" as const) : m.actor,
+    }))
+    .filter((m) => !role || role === m.actor);
+}
 export function nextAction(s: Campaign) {
+  const desk = s.direct ? "Concierge" : "Agent";
   const open = s.opens.find((o) => !o.reported);
-  if (open) return "Agent · Send open home results";
+  if (open) return desk + " · Send open home results";
   if (s.offers.some((o) => o.decision === "Pending"))
     return "Seller · Review offer";
-  if (status(s) === "Negotiating") return "Agent · Follow up counteroffer";
+  if (status(s) === "Negotiating") return desk + " · Follow up counteroffer";
   const task = s.journey.checklist.find(
     (t) => !t.done && t.state === s.journey.currentState,
   );
-  const move = getForwardTransition(s.journey.currentState);
+  const move = s.direct
+    ? campaignMoves(s).find(
+        (m) =>
+          m.to !== "live_on_portals" ||
+          s.journey.currentState === "ready_for_listing",
+      )
+    : getForwardTransition(s.journey.currentState);
   return task
     ? actorLabels[task.owner] + " · " + task.title
     : move
@@ -294,8 +323,14 @@ export function aggregate(sales: Campaign[], at: string) {
     active: sales.length - closed.length,
     volume: sum((s) => s.sold?.price || 0),
     saving: sum((s) => s.sold?.saving || 0),
-    benefit: sum((s) => s.sold?.benefit || 0),
-    fees: sum((s) => s.sold?.fee || 0),
+    benefit: sumMoney(closed.map((s) => s.sold!.benefit)),
+    fees: sumMoney(closed.map((s) => s.sold!.fee)),
+    net: sumMoney(closed.map((s) => retained(s.sold!))),
+    commissions: sumMoney(closed.map((s) => s.sold!.commission?.total || 0)),
+    agentShare: sumMoney(closed.map((s) => s.sold!.commission?.agent || 0)),
+    unallocated: sumMoney(
+      closed.map((s) => s.sold!.commission?.unallocated || 0),
+    ),
     alerts: sales.filter((s) => attention(s, at).length).length,
     opens: opens.length,
     reported: reported.length,
@@ -322,6 +357,14 @@ export function aggregate(sales: Campaign[], at: string) {
 export type Summary = ReturnType<typeof aggregate>;
 export type Dashboard = {
   reviews: ReviewNote[];
+  statement: {
+    month: string;
+    direct: boolean;
+    benefit: number;
+    saving: number;
+    rate: number;
+    total?: number;
+  }[];
   earnings: { month: string; count: number; benefit: number }[];
   version: number;
   demo: boolean;

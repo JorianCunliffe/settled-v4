@@ -5,6 +5,7 @@ import {
   sessionCookieName,
   verifySessionToken,
 } from "../session";
+import { upgradeDemoSales } from "./commission";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
@@ -140,6 +141,7 @@ export async function dashboard(req: Request, write: boolean) {
     if (initial && !w.campaigns?.version)
       w.campaigns = structuredClone(initial);
     const b = (w.campaigns ??= emptyBook());
+    if (demo) upgradeDemoSales(b.sales);
     if (scenario)
       actor.scope =
         b.sales.find(
@@ -322,7 +324,11 @@ export async function inbound(req: Request) {
     const sale = b?.sales.find((s) =>
       Object.values(s.aliases).includes(to.toLowerCase()),
     );
-    check(b && sale && sale.contactApproved, "Unknown mailbox.", 404);
+    check(
+      b && sale && !sale.direct && sale.contactApproved,
+      "Unknown mailbox.",
+      404,
+    );
     const sender = to.toLowerCase() === sale.aliases.agent ? "seller" : "agent";
     const contact =
       sender === "seller"

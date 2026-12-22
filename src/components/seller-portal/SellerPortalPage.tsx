@@ -1,6 +1,7 @@
 "use client";
 
 import Explainer from "@/components/landing/Explainer";
+import SaleProgress from "@/components/integrations/SaleProgress";
 import SettledLogo from "@/components/common/SettledLogo";
 import Link from "next/link";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
@@ -26,7 +27,7 @@ import {
   type SellerJourney,
   type StageMeta,
 } from "@/lib/seller-journey";
-import type { SessionUser } from "@/lib/session";
+import { demoSellerId, type SessionUser } from "@/lib/session";
 
 const actors: { value: JourneyActor; label: string }[] = [
   { value: "seller", label: "Seller" },
@@ -652,6 +653,13 @@ export default function SellerPortalPage() {
             ) : null}
           </div>
         </header>
+        <nav className={styles.serviceLinks} aria-label="Property services">
+          <Link href="/reports">Property reports ↗</Link>
+          <Link href="/services">Signatures &amp; approvals ↗</Link>
+          <Link href="/services?stage=identity">Identity checks ↗</Link>
+          <Link href="/services?stage=settlement">Settlement tracking ↗</Link>
+        </nav>
+        {sessionUser && <SaleProgress journeyId={journey.id} />}
 
         {isLoading ? (
           <p className={styles.loadingNote}>Loading your sale plan...</p>
@@ -852,10 +860,10 @@ export default function SellerPortalPage() {
                       type="button"
                     >
                       <strong>
-                        {isCreatingListing ? "Creating listing..." : "Create frontend listing"}
+                          {isCreatingListing ? "Creating listing..." : sessionUser?.id === demoSellerId ? "Create private listing preview" : "Create frontend listing"}
                       </strong>
                       <br />
-                      Generate a real public listing from this seller journey.
+                        {sessionUser?.id === demoSellerId ? "Only visible in this demo session." : "Generate a real public listing from this seller journey."}
                     </button>
                   ) : null}
 
@@ -863,7 +871,7 @@ export default function SellerPortalPage() {
                     <Link className={styles.actionButton} href={createdListingUrl}>
                       <strong>View created listing</strong>
                       <br />
-                      Open the public listing detail page.
+                      {sessionUser?.id === demoSellerId ? "Open your private preview." : "Open the public listing detail page."}
                     </Link>
                   ) : null}
                 </div>

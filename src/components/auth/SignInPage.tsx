@@ -137,7 +137,9 @@ function SignInForm() {
                 ))}
               </select>
             </label>
-            {requiresPayment ? (
+            {from === "/reports" ? (
+              <p className={styles.partnerNote}>Every signed-in account can use property reports. No membership or subscription required for CMAs.</p>
+            ) : requiresPayment ? (
               <p className={styles.paymentNote}>
                 Members of partner organisations use Settled free. Without a partner membership,
                 Settled is <strong>$99/month</strong> — billing is set up after sign-in.
@@ -190,7 +192,7 @@ function SignInForm() {
   );
 }
 
-export default function SignInPage({ demo }: { demo: boolean }) {
+export default function SignInPage({ demo, from }: { demo: boolean; from?: string }) {
   if (demo) {
     return (
       <main className={styles.page}>
@@ -199,8 +201,8 @@ export default function SignInPage({ demo }: { demo: boolean }) {
             <SettledLogo priority width={160} height={80} />
           </div>
           <h1>Sign in to Settled</h1>
-          <p className={styles.subtitle}>Explore a sample sale as the demo seller.</p>
-          <form className={styles.form} action="/api/auth/demo" method="post">
+          <p className={styles.subtitle}>{from === "/reports" ? "Preview property reports with a private demo session." : "Explore a sample sale as the demo seller."}</p>
+          <form className={styles.form} action={"/api/auth/demo?from=" + encodeURIComponent(from || "/sell")} method="post">
             <button className={styles.submit} type="submit">Get me in</button>
           </form>
         </div>

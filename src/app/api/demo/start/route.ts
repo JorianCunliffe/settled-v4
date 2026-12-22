@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { JourneyActor, JourneyState } from "@/lib/seller-journey";
 import { resetStoredJourney } from "@/lib/seller-journey-db";
+import { demoOwner } from "@/lib/demo-sale";
+import { buildDemoJourney } from "@/lib/seller-journey";
+import { transaction } from "@/lib/integrations/state";
 import { isDemoMode, sessionCookieName, verifySessionToken } from "@/lib/session";
 
 // Each side opens where it has work to do: the seller is choosing an agent,
@@ -34,7 +37,16 @@ export async function POST(request: NextRequest) {
   const role = form.get("role");
   const actor: JourneyActor = isJourneyActor(role) ? role : "seller";
 
-  await resetStoredJourney(resetToIntake ? "intake" : startStateByRole[actor]);
+  const state = resetToIntake ? "intake" : startStateByRole[actor];
+  const owner = await demoOwner();
+  if (owner) {
+    await transaction(owner, (store) => {
+      store.demoSale = buildDemoJourney(state);
+      delete store.demoPreview;
+    });
+  } else {
+    await resetStoredJourney(state);
+  }
 
   return new NextResponse(null, { status: 303, headers: { Location: `/sell?role=${actor}` } });
 }

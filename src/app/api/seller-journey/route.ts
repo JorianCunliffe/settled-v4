@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { stateMeta, type JourneyActor, type JourneyState } from "@/lib/seller-journey";
+import { stateMeta, transitionJourney, type JourneyActor, type JourneyState } from "@/lib/seller-journey";
+import { demoOwner, privateSale } from "@/lib/demo-sale";
 import {
+  applyTask,
   getJourneyPersistenceMode,
   loadJourney,
   transitionStoredJourney,
@@ -12,9 +14,11 @@ import { isDemoMode, sessionCookieName, verifySessionToken } from "@/lib/session
 export async function GET(request: NextRequest) {
   try {
     const journeyId = request.nextUrl.searchParams.get("journeyId") ?? undefined;
-    const { journey, persistence } = await loadJourney(journeyId);
+    const owner = await demoOwner();
+    const { journey, persistence } = owner ? await privateSale(owner) : await loadJourney(journeyId);
 
     return NextResponse.json({
+      isolatedDemo: Boolean(owner),
       journey,
       persistence,
       currentStateLabel: stateMeta[journey.currentState].label,
@@ -49,13 +53,17 @@ export async function POST(request: NextRequest) {
 
   try {
     // Without a note the history records who moved the sale, or who was appointed.
-    const { journey, persistence } = await transitionStoredJourney({
+    const owner = await demoOwner();
+    const change = {
       actor: body.actor,
       agentId: body.agentId,
       journeyId: body.journeyId,
       note: body.note,
       to: body.to,
-    });
+    };
+    const { journey, persistence } = owner
+      ? await privateSale(owner, (journey) => transitionJourney({ ...change, journey }))
+      : await transitionStoredJourney(change);
 
     return NextResponse.json({
       journey,
@@ -97,13 +105,15 @@ export async function PATCH(request: NextRequest) {
   }
 
   try {
-    return NextResponse.json(await setStoredTask({
+    const owner = await demoOwner();
+    const update = {
       journeyId: body.journeyId,
       state,
       title: task.title,
       actor: task.owner,
       done: body.done,
-    }));
+    };
+    return NextResponse.json(owner ? await privateSale(owner, (journey) => applyTask(journey, update)) : await setStoredTask(update));
   } catch (error) {
     return NextResponse.json(
       { message: error instanceof Error ? error.message : "Unable to update task." },

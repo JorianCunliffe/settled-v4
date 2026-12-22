@@ -8,6 +8,6 @@ export const metadata = {
   title: "Settled | Sign In",
 };
 
-export default function SignIn() {
-  return <SignInPage demo={demoSignInEnabled()} />;
+export default function SignIn({ searchParams }: { searchParams: { from?: string } }) {
+  return <SignInPage demo={demoSignInEnabled()} from={searchParams.from} />;
 }

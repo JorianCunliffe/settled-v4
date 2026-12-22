@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { put } from "@vercel/blob";
+import { demoOwner, privateSale } from "@/lib/demo-sale";
 import { stateMeta, type JourneyActor, type JourneyState } from "@/lib/seller-journey";
 import { addStoredJourneyDocument, getJourneyPersistenceMode } from "@/lib/seller-journey-db";
 
@@ -41,6 +42,23 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const owner = await demoOwner();
+    if (owner) {
+      if (file.size > 512 * 1024 || !["application/pdf", "image/jpeg", "image/png"].includes(file.type)) {
+        return NextResponse.json({ message: "Demo uploads accept sample PDFs, JPGs and PNGs up to 512 KB." }, { status: 400 });
+      }
+      const url = `data:${file.type};base64,${Buffer.from(await file.arrayBuffer()).toString("base64")}`;
+      const result = await privateSale(owner, (sale) => {
+        const documents = sale.documents.filter(d => d.state !== state || d.label !== label);
+        if (documents.reduce((n,d) => n + d.url.length, url.length) > 3000000) {
+          throw new Error("The private demo is full. Use smaller sample documents.");
+        }
+        return { ...sale, documents: [...documents, {
+          id: crypto.randomUUID(), state, label, fileName: file.name, url, uploadedBy: actor, uploadedAt: new Date().toISOString(),
+        }] };
+      });
+      return NextResponse.json({ ...result, documentStorage: "inline" }, { headers: { "Cache-Control": "private, no-store" } });
+    }
     const effectiveJourneyId = typeof journeyId === "string" && journeyId ? journeyId : undefined;
     const blobToken = process.env.BLOB_READ_WRITE_TOKEN;
     let url: string;

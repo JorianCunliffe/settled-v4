@@ -433,23 +433,27 @@ export async function transitionStoredJourney(params: {
   return updateStoredJourney(params.journeyId, (journey) => transitionJourney({ ...params, journey }));
 }
 
-export function setStoredTask(params: {
+type TaskChange = {
   journeyId: string;
   state: JourneyState;
   title: string;
   actor: JourneyActor;
   done: boolean;
-}) {
-  return updateStoredJourney(params.journeyId, (journey) => {
-    const { state, title, actor, done } = params;
-    if (journey.id !== params.journeyId || journey.currentState !== state) {
-      throw new Error("The sale has moved on. Refresh to see the current step.");
-    }
+};
 
-    const checklist = journey.checklist.filter((task) => task.state !== state || task.title !== title);
-    checklist.push({ state, title, owner: actor, done });
-    return { ...journey, checklist };
-  });
+export function setStoredTask(params: TaskChange) {
+  return updateStoredJourney(params.journeyId, (journey) => applyTask(journey, params));
+}
+
+export function applyTask(journey: SellerJourney, params: TaskChange): SellerJourney {
+  const { state, title, actor, done } = params;
+  if (journey.id !== params.journeyId || journey.currentState !== state) {
+    throw new Error("The sale has moved on. Refresh to see the current step.");
+  }
+
+  const checklist = journey.checklist.filter((task) => task.state !== state || task.title !== title);
+  checklist.push({ state, title, owner: actor, done });
+  return { ...journey, checklist };
 }
 
 // Serialise changes to the same sale before reading its current step and checklist.

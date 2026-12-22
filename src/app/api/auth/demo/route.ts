@@ -8,7 +8,7 @@ import {
   sessionCookieOptions,
 } from "@/lib/session";
 
-export async function POST() {
+export async function POST(request: Request) {
   if (!demoSignInEnabled()) {
     return NextResponse.json({ message: "Demo sign-in is disabled." }, { status: 404 });
   }
@@ -23,7 +23,8 @@ export async function POST() {
     entitlement: "subscribed",
   });
 
-  const response = new NextResponse(null, { status: 303, headers: { Location: "/sell" } });
+  const destination = new URL(request.url).searchParams.get("from");
+  const response = new NextResponse(null, { status: 303, headers: { Location: destination === "/reports" || destination === "/services" ? destination : "/sell" } });
   response.cookies.set(sessionCookieName, token, sessionCookieOptions);
   return response;
 }

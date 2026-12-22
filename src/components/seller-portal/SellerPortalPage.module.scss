@@ -1128,3 +1128,11 @@
     padding: 11px 16px;
   }
 }
+.serviceLinks {
+  display: flex;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  padding: 12px 0 20px;
+  a { color: #265047; text-decoration: underline; text-underline-offset: 4px; }
+}

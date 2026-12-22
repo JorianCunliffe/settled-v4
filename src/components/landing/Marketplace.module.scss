@@ -123,6 +123,7 @@ $serif: "EB Garamond", Georgia, serif;
   output { display: block; font-size: 14px; margin-top: 10px; }
 }
 @media (max-width: 700px) {
+  .header nav a:not(:first-child) { display: none; }
   .header { min-height: 62px; gap: 12px; img { width: 83px; } nav { gap: 12px; font-size: 13px; } nav a:last-child { display: none; } }
   .signIn { gap: 8px; padding: 7px 12px; }
   .intro { padding: 28px 0 23px; h1 { max-width: 12ch; font-size: clamp(47px, 9.7vw, 65px); } }

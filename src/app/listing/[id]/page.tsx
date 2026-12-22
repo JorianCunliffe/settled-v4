@@ -2,6 +2,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { getCreatedListing } from "@/lib/listings";
+import { demoOwner } from "@/lib/demo-sale";
+import { transaction } from "@/lib/integrations/state";
 
 export const metadata = {
   title: "Listing Details | Settled",
@@ -26,7 +28,10 @@ export default async function DynamicListingPage({
     notFound();
   }
 
-  const { listing } = await getCreatedListing(id);
+  const owner = id === -1 ? await demoOwner() : null;
+  const listing = id === -1
+    ? owner && await transaction(owner, (store) => store.demoPreview)
+    : (await getCreatedListing(id)).listing;
 
   if (!listing) {
     notFound();
@@ -55,8 +60,8 @@ export default async function DynamicListingPage({
             <div className="price color-dark fw-500">
               Price: {formatPrice(listing.price)}
             </div>
-            <Link href="/dashboard/properties-list" className="btn-two mt-25">
-              Manage listing
+            <Link href={owner ? "/sell" : "/dashboard/properties-list"} className="btn-two mt-25">
+              {owner ? "Private preview · Back to sale" : "Manage listing"}
             </Link>
           </div>
         </div>

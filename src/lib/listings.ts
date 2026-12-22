@@ -186,7 +186,7 @@ function getInputFromListing(listing: CreatedListing): CreatedListingInput {
   };
 }
 
-function buildListing(params: {
+export function buildListing(params: {
   createdAt?: string;
   id: number;
   input: CreatedListingInput;

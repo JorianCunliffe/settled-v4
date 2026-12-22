@@ -17,6 +17,7 @@ export default function HomePage() {
       <header className={styles.header}>
         <Link href="/" aria-label="Settled home"><SettledLogo width={114} height={43} priority /></Link>
         <nav aria-label="Main navigation">
+          <Link href="/reports">Property reports</Link>
           <a href="#sellers">For sellers</a>
           <a href="#buyers">For buyers</a>
           <Link href="/demo">Seller &amp; agent guide</Link>

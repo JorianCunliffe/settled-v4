@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { demoOwner } from "@/lib/demo-sale";
+import { transaction } from "@/lib/integrations/state";
 import {
+  buildListing,
   createListing,
   getListingPersistenceMode,
   listCreatedListings,
@@ -29,13 +32,14 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const owner = await demoOwner();
   const contentType = request.headers.get("content-type") ?? "";
   const formData =
     contentType.includes("application/json") ? null : await request.formData();
   const jsonData = formData ? null : ((await request.json()) as Record<string, unknown>);
   const getValue = (name: string) =>
     formData ? formData.get(name) : (jsonData?.[name] as string | number | boolean | null | undefined) ?? null;
-  const uploadedImages = formData
+  const uploadedImages = owner ? [] : formData
     ? await saveListingUploads(
         formData
           .getAll("images")
@@ -78,6 +82,11 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if (owner) {
+    const preview = buildListing({ id: -1, input: listing });
+    await transaction(owner, (store) => { store.demoPreview = preview; });
+    return NextResponse.json({ listing: preview, persistence: getListingPersistenceMode(), isolatedDemo: true }, { status: 201 });
+  }
   const { listing: createdListing, persistence } = await createListing(listing);
 
   return NextResponse.json(

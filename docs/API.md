@@ -1,5 +1,7 @@
 # API Reference
 
+The [integration pilot](integrations/PILOT.md) implements the test subset of the [OpenAPI specification](integrations/openapi.json) under `/api/integrations/v1`. See the pilot notes for simulation controls, sandbox settings and limitations.
+
 This document describes the active Next.js API routes in `src/app/api`. The legacy Express backend in `real-estate-backend/` is reference-only and is not used by the current frontend.
 
 All routes are same-origin under the Next.js app. Examples assume local development at `http://localhost:3000`.

@@ -1,11 +1,12 @@
-// Destructive local acceptance run only. Start a disposable server with DEMO_SIGN_IN=true,
+// Require a fresh, isolated signed demo before any write. Start locally with DEMO_SIGN_IN=true,
 // DEMO_MODE=false, AUTH_SECRET set and database, blob and external integrations unset.
 // With Chrome and playwright-core available, run node scripts/test-sale.cjs http://localhost:3000
 const { chromium } = require("playwright-core");
 const assert = require("node:assert/strict");
 
 const origin = process.argv[2];
-assert.match(origin || "", /^http:\/\/localhost:\d+$/);
+const live = origin === "https://www.settled360.com" && process.argv[3] === "--isolated-live";
+if (!live) assert.match(origin || "", /^http:\/\/localhost:\d+$/);
 const roles = ["Seller", "Agent", "Concierge"];
 const stages = [
   "Seller Intake",
@@ -30,7 +31,7 @@ const owners = [2, 0, 1, 1, 2, 1, 2];
 (async () => {
   const browser = await chromium.launch({ channel: "chrome" });
   const p = await browser.newPage({ viewport: { width: 1440, height: 950 } });
-  p.setDefaultTimeout(8000);
+  p.setDefaultTimeout(live ? 30000 : 8000);
   const btn = (name) =>
     p.getByRole("button", { name, exact: typeof name === "string" });
   const current = async () =>
@@ -82,11 +83,14 @@ const owners = [2, 0, 1, 1, 2, 1, 2];
       j.timeline.length,
       j.documents.length,
     );
-    assert.equal(
-      (await (await p.request.get(origin + "/api/seller-journey")).json())
-        .persistence,
-      "memory",
-    );
+    const initial = await (await p.request.get(origin + "/api/seller-journey")).json();
+    assert.equal(initial.isolatedDemo, true);
+    assert.equal(initial.persistence, live ? "database" : "memory");
+    const observer = await browser.newPage();
+    await observer.request.post(origin+"/api/auth/demo",{maxRedirects:0});
+    const readOther = async () => (await observer.request.get(origin+"/api/seller-journey")).json();
+    const original = await readOther();
+    assert.equal(original.isolatedDemo,true);
 
     for (const role of roles) {
       await btn(role).click();
@@ -238,7 +242,10 @@ const owners = [2, 0, 1, 1, 2, 1, 2];
               ),
             });
           const response = await upload;
-          assert.ok(response.ok(), (await response.json()).message);
+          const uploaded = await response.json();
+          assert.ok(response.ok(), uploaded.message);
+          assert.equal(uploaded.isolatedDemo,true);
+          assert.equal(uploaded.documentStorage,"inline");
           await p.getByRole("link", { name }).waitFor();
         }
         const downloaded = p.waitForEvent("download");
@@ -261,14 +268,16 @@ const owners = [2, 0, 1, 1, 2, 1, 2];
         console.log("vendor draft and role return passed");
       }
       if (i === 4) {
-        await btn(/^Create frontend listing/).click();
+        await btn(/^Create private listing preview/).click();
         const listing = p.getByRole("link", { name: /View created listing/ });
         await listing.waitFor();
         const path = await listing.getAttribute("href");
         const detail = await p.request.get(origin + path);
         assert.equal(detail.status(), 200);
         assert.ok((await detail.text()).includes("Cavendish"));
-        console.log("local listing", path);
+        assert.equal(path,"/listing/-1");
+        assert.equal((await observer.request.get(origin + path)).status(),404);
+        console.log("private listing verified", path);
       }
       for (const path of await p
         .locator('a[href*="/vendors/"],a[href*=".pdf"],video[src]')
@@ -331,6 +340,8 @@ const owners = [2, 0, 1, 1, 2, 1, 2];
       const response = await p.request.get(origin + href);
       assert.equal(response.status(), 200, href);
     }
+    assert.deepEqual((await readOther()).journey,original.journey);
+    console.log("Second demo session unchanged");
     await btn("Sign out").click();
     await btn("Get me in").waitFor();
     assert.equal(

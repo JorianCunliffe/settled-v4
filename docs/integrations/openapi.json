@@ -1,0 +1,3439 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Settled integration contracts",
+    "version": "1.0.0-draft",
+    "description": "Proposed same-origin API. No live routes implied. All responses private, no-store. Use session cookies or verified legacy identities. Require same-origin CSRF checks on cookie writes. Errors use application/problem+json. See CONTRACTS.md for policy, provider bindings and replay rules."
+  },
+  "servers": [
+    {
+      "url": "/api/integrations/v1"
+    }
+  ],
+  "security": [
+    {
+      "Session": []
+    },
+    {
+      "Legacy": []
+    }
+  ],
+  "paths": {
+    "/properties/resolve": {
+      "post": {
+        "operationId": "resolveProperty",
+        "summary": "Resolve an Australian address",
+        "description": "Every authenticated account, including payment_required. No organisation, subscription, journey or role test. Return short-lived user-bound matches. The user selects one match. An empty list means no match.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Matches"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Address"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reports/cma": {
+      "post": {
+        "operationId": "orderCma",
+        "summary": "Request an Archistar CMA",
+        "description": "Every authenticated account, including payment_required. No organisation, subscription, journey or role test. Supply a selected propertyId. Archistar only. A missing provider agreement returns 503 provider_unavailable, never a payment prompt.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Durably accepted. Poll the resource using its id.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CmaPending"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CmaOrder"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reports/property": {
+      "post": {
+        "operationId": "orderPropertyReport",
+        "summary": "Request a planning, development or hazard report",
+        "description": "User-bound propertyId. Apply separate product licence and cost policy. Do not apply this policy to CMA.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Durably accepted. Poll the resource using its id.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyPending"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PropertyOrder"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reports": {
+      "get": {
+        "operationId": "myReports",
+        "summary": "List my reports",
+        "description": "Only the requesting account. Recheck ownership on every read. Newest first. Cursor bound to the user.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 250
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportHistory"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/reports/{reportId}": {
+      "get": {
+        "operationId": "readReport",
+        "summary": "Check status or view structured findings",
+        "description": "Only the requesting account. Recheck ownership on every read. Never substitute another source for a CMA.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reportId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/reports/{reportId}/pdf": {
+      "get": {
+        "operationId": "readPdf",
+        "summary": "Open an authorised report PDF",
+        "description": "Only the requesting account. Recheck ownership on every read. Only for ready pdf delivery and a current licence. Return 409 while pending and 410 after expiry.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reportId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private PDF stream",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/reports/{reportId}/launch": {
+      "post": {
+        "operationId": "launchReport",
+        "summary": "Open a private hosted report",
+        "description": "Only the requesting account. Recheck ownership on every read. Only for ready hosted delivery. Use an authenticated or short-lived viewer grant.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reportId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Launch"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/journeys/{journeyId}/services": {
+      "get": {
+        "operationId": "listServices",
+        "summary": "Reopen a transaction",
+        "description": "Require assignment to the journey and the specific resource. Filter each collection by audience before pagination. No raw provider data or AML findings.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journeyId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 250
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JourneyServices"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/journeys/{journeyId}/signatures": {
+      "post": {
+        "operationId": "sendSignature",
+        "summary": "Request signatures for one immutable PDF",
+        "description": "Require assignment to the journey and the specific resource. Authorised sender only. Resolve signers from the party register and fields from a versioned template. Check PDF hash and any current quote total.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journeyId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Durably accepted. Poll the resource using its id.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Signature"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignatureOrder"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/journeys/{journeyId}/signatures/{signatureId}": {
+      "get": {
+        "operationId": "readSignature",
+        "summary": "Read envelope status",
+        "description": "Require assignment to the journey and the specific resource. Only parties entitled to see the full envelope.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journeyId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "path",
+            "name": "signatureId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Signature"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/journeys/{journeyId}/signatures/{signatureId}/void": {
+      "post": {
+        "operationId": "voidSignature",
+        "summary": "Withdraw an outstanding envelope",
+        "description": "Require assignment to the journey and the specific resource. Authorised sender only. Reconcile completion races before accepting a replacement.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journeyId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "path",
+            "name": "signatureId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Durably accepted. Poll the resource using its id.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Signature"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidOrder"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/journeys/{journeyId}/signatures/{signatureId}/files/{fileKind}": {
+      "get": {
+        "operationId": "readSignatureFile",
+        "summary": "Fetch the signed PDF or completion certificate",
+        "description": "Require assignment to the journey and the specific resource. Only after evidence has been archived.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journeyId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "path",
+            "name": "signatureId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "path",
+            "name": "fileKind",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "signed",
+                "certificate"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private PDF stream",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/journeys/{journeyId}/aml-checks": {
+      "post": {
+        "operationId": "startCheck",
+        "summary": "Open customer due diligence for one party",
+        "description": "Require assignment to the journey and the specific resource. Only an authorised operator of the responsible reporting entity. Resolve the policy, intake authority and deadlines server-side.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journeyId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Durably accepted. Poll the resource using its id.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Check"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckOrder"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/journeys/{journeyId}/aml-checks/{checkId}": {
+      "get": {
+        "operationId": "readCheck",
+        "summary": "Read limited progress",
+        "description": "Require assignment to the journey and the specific resource. Subject or authorised compliance staff. No screening details or internal decision.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journeyId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "path",
+            "name": "checkId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Check"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/journeys/{journeyId}/aml-checks/{checkId}/launch": {
+      "post": {
+        "operationId": "launchCheck",
+        "summary": "Continue a hosted identity form",
+        "description": "Require assignment to the journey and the specific resource. Subject or their verified representative only. Issue a short-lived Settled launch URL. No secrets in history.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journeyId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "path",
+            "name": "checkId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Launch"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/journeys/{journeyId}/aml-checks/{checkId}/reviews": {
+      "post": {
+        "operationId": "reviewCheck",
+        "summary": "Record a restricted compliance decision",
+        "description": "Require assignment to the journey and the specific resource. Reporting entity reviewer grant required. Verify evidence, policy and version. Never infer this decision from an identity result.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journeyId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "path",
+            "name": "checkId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestrictedDecision"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Review"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/journeys/{journeyId}/settlement-trackers": {
+      "post": {
+        "operationId": "linkTracker",
+        "summary": "Connect one settlement to a sale",
+        "description": "Require assignment to the journey and the specific resource. Only an authorised coordinator or linked practitioner. Use an approved subscriber link and consent or a verified practitioner. Read-only tracking.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journeyId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Durably accepted. Poll the resource using its id.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tracking"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackOrder"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/journeys/{journeyId}/settlement-trackers/{trackerId}": {
+      "get": {
+        "operationId": "readTracker",
+        "summary": "Read last confirmed settlement status",
+        "description": "Require assignment to the journey and the specific resource. Only permitted milestone recipients. A revoked link returns 410.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journeyId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "path",
+            "name": "trackerId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tracking"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/journeys/{journeyId}/settlement-trackers/{trackerId}/events": {
+      "get": {
+        "operationId": "readTimeline",
+        "summary": "Read authorised settlement events",
+        "description": "Require assignment to the journey and the specific resource. Return only events permitted by the subscriber agreement.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journeyId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "path",
+            "name": "trackerId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 250
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Timeline"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "confirmMilestone",
+        "summary": "Record a practitioner-confirmed milestone",
+        "description": "Require assignment to the journey and the specific resource. Verified practitioner linked to a manual tracker only. Source is assigned on the server. Enforce contract, evidence and version match.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journeyId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "path",
+            "name": "trackerId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tracking"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordMilestone"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/journeys/{journeyId}/settlement-trackers/{trackerId}/revoke": {
+      "post": {
+        "operationId": "revokeTracker",
+        "summary": "Revoke a settlement link",
+        "description": "Require assignment to the journey and the specific resource. Subscriber delegate or authorised coordinator. Immediately block reads, polling and notifications.",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "journeyId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "path",
+            "name": "trackerId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "private, no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tracking"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Stop"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hooks/annature/{connectionId}": {
+      "post": {
+        "operationId": "receiveAnnature",
+        "summary": "Receive Annature events",
+        "description": "Compare static secret and deduplicate webhook_id. Re-fetch envelope status with the bound account. Native vendor JSON only. Verify before parsing. Persist before success. This is not the internal AdapterEvent.",
+        "security": [
+          {
+            "AnnatureKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connectionId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnatureDelivery"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted or previously recorded"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/hooks/docusign/{connectionId}": {
+      "post": {
+        "operationId": "receiveDocusign",
+        "summary": "Receive Docusign events",
+        "description": "Verify Connect HMAC on raw bytes with active keys and indexed headers. JSON Connect only. Native vendor JSON only. Verify before parsing. Persist before success. This is not the internal AdapterEvent.",
+        "security": [
+          {
+            "ConnectHmac": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connectionId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocusignDelivery"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted or previously recorded"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/hooks/bronid/{connectionId}": {
+      "post": {
+        "operationId": "receiveBronID",
+        "summary": "Receive BronID events",
+        "description": "Verify signed bytes per v5, signature version 2. Deduplicate deliveryId. Native vendor JSON only. Verify before parsing. Persist before success. This is not the internal AdapterEvent.",
+        "security": [
+          {
+            "BronIdHmac": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connectionId",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-BronID-Signature-version",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "2"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BronIdDelivery"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted or previously recorded"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "Session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "settled_session"
+      },
+      "Legacy": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Only a verified existing Settled login mapped to a stable, unique account. Never provider credentials."
+      },
+      "AnnatureKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Annature-Signature",
+        "description": "Compare static secret and deduplicate webhook_id. Re-fetch envelope status with the bound account."
+      },
+      "ConnectHmac": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-DocuSign-Signature-1",
+        "description": "Verify Connect HMAC on raw bytes with active keys and indexed headers. JSON Connect only."
+      },
+      "BronIdHmac": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-BronID-Signature",
+        "description": "Verify signed bytes per v5, signature version 2. Deduplicate deliveryId."
+      }
+    },
+    "parameters": {
+      "IdempotencyKey": {
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "400 invalid input, 401 invalid credentials, 403 denied, 404 unknown or hidden, 409 conflict, 410 expired, 422 policy, 429 rate limited, 503 unavailable. Retry only as directed.",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "const": "private, no-store"
+            }
+          },
+          "Retry-After": {
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Seconds until next retry when applicable"
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "AnnatureDelivery": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "event",
+          "envelope_id"
+        ],
+        "properties": {
+          "event": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "envelope_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "webhook_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          }
+        },
+        "examples": [
+          {
+            "event": "envelope_completed",
+            "envelope_id": "envelope_123",
+            "webhook_id": "dispatch_1"
+          }
+        ],
+        "description": "Minimum provider fields for the subscribed events. Validate original bytes before parsing. Ignore unrecognised fields and quarantine unexpected events."
+      },
+      "DocusignDelivery": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "event",
+          "generatedDateTime",
+          "data"
+        ],
+        "properties": {
+          "event": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "generatedDateTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": [
+              "accountId",
+              "envelopeId"
+            ],
+            "properties": {
+              "accountId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 250
+              },
+              "envelopeId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 250
+              }
+            }
+          }
+        },
+        "examples": [
+          {
+            "event": "envelope-completed",
+            "generatedDateTime": "2026-12-22T05:00:00Z",
+            "data": {
+              "accountId": "agency_2",
+              "envelopeId": "envelope_123"
+            }
+          }
+        ],
+        "description": "Minimum provider fields for the subscribed events. Validate original bytes before parsing. Ignore unrecognised fields and quarantine unexpected events."
+      },
+      "BronIdDelivery": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "trace",
+          "verificationStatus",
+          "timestamp"
+        ],
+        "properties": {
+          "trace": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "deliveryId": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "verificationStatus": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "timestamp": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "examples": [
+          {
+            "trace": "trace_123",
+            "verificationStatus": "pending",
+            "timestamp": 1797915600000,
+            "deliveryId": "dispatch_1"
+          }
+        ],
+        "description": "Minimum provider fields for the subscribed events. Validate original bytes before parsing. Ignore unrecognised fields and quarantine unexpected events."
+      },
+      "Id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,96}$"
+      },
+      "Problem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "retryable",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "invalid_input",
+              "unauthenticated",
+              "forbidden",
+              "not_found",
+              "idempotency_conflict",
+              "stale_version",
+              "invalid_state",
+              "expired",
+              "policy_blocked",
+              "rate_limited",
+              "provider_unavailable",
+              "unconfirmed_delivery",
+              "internal_error"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "retryable": {
+            "type": "boolean"
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "examples": [
+          {
+            "code": "provider_unavailable",
+            "message": "Archistar report delivery is temporarily unavailable.",
+            "retryable": true,
+            "requestId": "req_2"
+          }
+        ]
+      },
+      "Address": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "streetAddress",
+          "suburb",
+          "state",
+          "postcode"
+        ],
+        "properties": {
+          "streetAddress": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "suburb": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ACT",
+              "NSW",
+              "NT",
+              "QLD",
+              "SA",
+              "TAS",
+              "VIC",
+              "WA"
+            ]
+          },
+          "postcode": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$"
+          }
+        },
+        "examples": [
+          {
+            "streetAddress": "38 Cintra Road",
+            "suburb": "Bowen Hills",
+            "state": "QLD",
+            "postcode": "4006"
+          }
+        ]
+      },
+      "Match": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "propertyId",
+          "matchedAddress",
+          "expiresAt"
+        ],
+        "properties": {
+          "propertyId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "matchedAddress": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Matches": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "matches"
+        ],
+        "properties": {
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Match"
+            },
+            "minItems": 0,
+            "maxItems": 20
+          }
+        },
+        "examples": [
+          {
+            "matches": [
+              {
+                "propertyId": "prop_42",
+                "matchedAddress": "38 Cintra Road, Bowen Hills QLD 4006",
+                "expiresAt": "2026-12-22T05:10:00Z"
+              }
+            ]
+          }
+        ]
+      },
+      "CmaOrder": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "propertyId"
+        ],
+        "properties": {
+          "propertyId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "examples": [
+          {
+            "propertyId": "prop_42"
+          }
+        ],
+        "description": "Any authenticated principal. No member, subscription, role, payment or sale prerequisites. User-bound Archistar match only."
+      },
+      "PropertyOrder": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "propertyId",
+          "product"
+        ],
+        "properties": {
+          "propertyId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "product": {
+            "type": "string",
+            "enum": [
+              "planning",
+              "development",
+              "hazards"
+            ]
+          }
+        },
+        "examples": [
+          {
+            "propertyId": "prop_42",
+            "product": "planning"
+          }
+        ]
+      },
+      "Comparable": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "soldOn",
+          "priceAudCents"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "soldOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "priceAudCents": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "distanceMetres": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "landM2": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "yearBuilt": {
+            "type": "integer",
+            "minimum": 1700,
+            "maximum": 2200
+          }
+        }
+      },
+      "CmaSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "asOf",
+          "indicativeOnly",
+          "sales"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date"
+          },
+          "indicativeOnly": {
+            "type": "boolean",
+            "const": true
+          },
+          "sales": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comparable"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "range": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "lowAudCents",
+              "highAudCents"
+            ],
+            "properties": {
+              "lowAudCents": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "highAudCents": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        "description": "Only when supported by the Archistar agreement. Preserve provenance and ordering. Do not infer a value from missing information."
+      },
+      "PlanningFact": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "topic",
+          "finding",
+          "detail",
+          "source",
+          "asOf"
+        ],
+        "properties": {
+          "topic": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "finding": {
+            "type": "string",
+            "enum": [
+              "identified",
+              "not_identified",
+              "unknown"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "CmaReady": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version",
+          "updatedAt",
+          "product",
+          "provider",
+          "status",
+          "addressLabel",
+          "requestedAt",
+          "issuedAt",
+          "delivery",
+          "attribution",
+          "disclaimer"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "product": {
+            "type": "string",
+            "const": "cma"
+          },
+          "provider": {
+            "type": "string",
+            "const": "archistar"
+          },
+          "status": {
+            "type": "string",
+            "const": "ready"
+          },
+          "addressLabel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "issuedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "delivery": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "hosted",
+              "structured"
+            ]
+          },
+          "attribution": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "disclaimer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "cma": {
+            "$ref": "#/components/schemas/CmaSummary"
+          }
+        },
+        "if": {
+          "properties": {
+            "delivery": {
+              "const": "structured"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "cma"
+          ]
+        },
+        "examples": [
+          {
+            "version": 2,
+            "updatedAt": "2026-12-22T05:10:00Z",
+            "id": "report_42",
+            "product": "cma",
+            "provider": "archistar",
+            "status": "ready",
+            "addressLabel": "38 Cintra Road, Bowen Hills QLD 4006",
+            "requestedAt": "2026-12-22T05:00:00Z",
+            "issuedAt": "2026-12-22T05:10:00Z",
+            "delivery": "pdf",
+            "attribution": "Archistar (synthetic demonstration)",
+            "disclaimer": "Indicative only. No real property assessment."
+          },
+          {
+            "version": 2,
+            "updatedAt": "2026-12-22T05:10:00Z",
+            "id": "report_42",
+            "product": "cma",
+            "provider": "archistar",
+            "status": "ready",
+            "addressLabel": "38 Cintra Road, Bowen Hills QLD 4006",
+            "requestedAt": "2026-12-22T05:00:00Z",
+            "issuedAt": "2026-12-22T05:10:00Z",
+            "delivery": "structured",
+            "attribution": "Archistar (synthetic demonstration)",
+            "disclaimer": "Indicative only. No real property assessment.",
+            "cma": {
+              "asOf": "2026-12-22",
+              "indicativeOnly": true,
+              "sales": [
+                {
+                  "label": "Fictional comparable A",
+                  "soldOn": "2026-11-01",
+                  "priceAudCents": 75000000
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "CmaPending": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version",
+          "updatedAt",
+          "product",
+          "provider",
+          "status",
+          "addressLabel",
+          "requestedAt"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "product": {
+            "type": "string",
+            "const": "cma"
+          },
+          "provider": {
+            "type": "string",
+            "const": "archistar"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "processing",
+              "queued"
+            ]
+          },
+          "addressLabel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "examples": [
+          {
+            "version": 1,
+            "updatedAt": "2026-12-22T05:00:00Z",
+            "id": "report_42",
+            "product": "cma",
+            "provider": "archistar",
+            "status": "queued",
+            "addressLabel": "38 Cintra Road, Bowen Hills QLD 4006",
+            "requestedAt": "2026-12-22T05:00:00Z"
+          }
+        ]
+      },
+      "CmaUnavailable": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version",
+          "updatedAt",
+          "product",
+          "provider",
+          "status",
+          "addressLabel",
+          "requestedAt",
+          "reason",
+          "retryable"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "product": {
+            "type": "string",
+            "const": "cma"
+          },
+          "provider": {
+            "type": "string",
+            "const": "archistar"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "failed",
+              "expired"
+            ]
+          },
+          "addressLabel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "insufficient_data",
+              "unsupported_property",
+              "licence_unavailable",
+              "provider_error",
+              "expired"
+            ]
+          },
+          "retryable": {
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "version": 1,
+            "updatedAt": "2026-12-22T05:00:00Z",
+            "id": "report_42",
+            "product": "cma",
+            "provider": "archistar",
+            "status": "failed",
+            "addressLabel": "38 Cintra Road, Bowen Hills QLD 4006",
+            "requestedAt": "2026-12-22T05:00:00Z",
+            "reason": "insufficient_data",
+            "retryable": false
+          }
+        ]
+      },
+      "CmaReport": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CmaReady"
+          },
+          {
+            "$ref": "#/components/schemas/CmaPending"
+          },
+          {
+            "$ref": "#/components/schemas/CmaUnavailable"
+          }
+        ]
+      },
+      "PropertyReady": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version",
+          "updatedAt",
+          "product",
+          "provider",
+          "status",
+          "addressLabel",
+          "requestedAt",
+          "issuedAt",
+          "delivery",
+          "attribution",
+          "disclaimer"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "product": {
+            "type": "string",
+            "enum": [
+              "planning",
+              "development",
+              "hazards"
+            ]
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "archistar",
+              "landchecker"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "const": "ready"
+          },
+          "addressLabel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "issuedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "delivery": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "hosted",
+              "structured"
+            ]
+          },
+          "attribution": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "disclaimer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanningFact"
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "if": {
+          "properties": {
+            "delivery": {
+              "const": "structured"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "facts"
+          ]
+        },
+        "examples": [
+          {
+            "version": 2,
+            "updatedAt": "2026-12-22T05:10:00Z",
+            "id": "report_43",
+            "product": "planning",
+            "provider": "archistar",
+            "status": "ready",
+            "addressLabel": "38 Cintra Road, Bowen Hills QLD 4006",
+            "requestedAt": "2026-12-22T05:00:00Z",
+            "issuedAt": "2026-12-22T05:10:00Z",
+            "delivery": "structured",
+            "attribution": "Archistar (synthetic demonstration)",
+            "disclaimer": "Indicative only. No real property assessment.",
+            "facts": [
+              {
+                "topic": "Flood overlay",
+                "finding": "unknown",
+                "detail": "Example only. Coverage unavailable.",
+                "source": "Archistar",
+                "asOf": "2026-12-22"
+              }
+            ]
+          }
+        ]
+      },
+      "PropertyPending": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version",
+          "updatedAt",
+          "product",
+          "provider",
+          "status",
+          "addressLabel",
+          "requestedAt"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "product": {
+            "type": "string",
+            "enum": [
+              "planning",
+              "development",
+              "hazards"
+            ]
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "archistar",
+              "landchecker"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "processing",
+              "queued"
+            ]
+          },
+          "addressLabel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "examples": [
+          {
+            "version": 1,
+            "updatedAt": "2026-12-22T05:00:00Z",
+            "id": "report_43",
+            "product": "planning",
+            "provider": "archistar",
+            "status": "queued",
+            "addressLabel": "38 Cintra Road, Bowen Hills QLD 4006",
+            "requestedAt": "2026-12-22T05:00:00Z"
+          }
+        ]
+      },
+      "PropertyUnavailable": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version",
+          "updatedAt",
+          "product",
+          "provider",
+          "status",
+          "addressLabel",
+          "requestedAt",
+          "reason",
+          "retryable"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "product": {
+            "type": "string",
+            "enum": [
+              "planning",
+              "development",
+              "hazards"
+            ]
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "archistar",
+              "landchecker"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "failed",
+              "expired"
+            ]
+          },
+          "addressLabel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "insufficient_data",
+              "unsupported_property",
+              "licence_unavailable",
+              "provider_error",
+              "expired"
+            ]
+          },
+          "retryable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PropertyReport": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/PropertyReady"
+          },
+          {
+            "$ref": "#/components/schemas/PropertyPending"
+          },
+          {
+            "$ref": "#/components/schemas/PropertyUnavailable"
+          }
+        ]
+      },
+      "Report": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CmaReport"
+          },
+          {
+            "$ref": "#/components/schemas/PropertyReport"
+          }
+        ]
+      },
+      "ReportHistory": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reports"
+        ],
+        "properties": {
+          "reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Report"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "nextCursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          }
+        },
+        "examples": [
+          {
+            "reports": [
+              {
+                "version": 2,
+                "updatedAt": "2026-12-22T05:10:00Z",
+                "id": "report_42",
+                "product": "cma",
+                "provider": "archistar",
+                "status": "ready",
+                "addressLabel": "38 Cintra Road, Bowen Hills QLD 4006",
+                "requestedAt": "2026-12-22T05:00:00Z",
+                "issuedAt": "2026-12-22T05:10:00Z",
+                "delivery": "pdf",
+                "attribution": "Archistar (synthetic demonstration)",
+                "disclaimer": "Indicative only. No real property assessment."
+              }
+            ]
+          }
+        ],
+        "description": "Only reports owned by the signed-in account. Paginated and limited to licensed data."
+      },
+      "FileRef": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "documentId",
+          "revision",
+          "sha256"
+        ],
+        "properties": {
+          "documentId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      },
+      "Signer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "partyId",
+          "role",
+          "order"
+        ],
+        "properties": {
+          "partyId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "seller",
+              "buyer",
+              "agent",
+              "principal",
+              "witness",
+              "representative"
+            ]
+          },
+          "order": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "SignatureOrder": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "purpose",
+          "document",
+          "templateVersionId",
+          "signers"
+        ],
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "form_6",
+              "conjunction",
+              "marketing_approval",
+              "sale_contract"
+            ]
+          },
+          "document": {
+            "$ref": "#/components/schemas/FileRef"
+          },
+          "templateVersionId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "signers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Signer"
+            },
+            "minItems": 1,
+            "maxItems": 30
+          },
+          "quoteVersionId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "totalAudCents": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "if": {
+          "properties": {
+            "purpose": {
+              "const": "marketing_approval"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "quoteVersionId",
+            "totalAudCents"
+          ]
+        },
+        "else": {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "quoteVersionId"
+                ]
+              },
+              {
+                "required": [
+                  "totalAudCents"
+                ]
+              }
+            ]
+          }
+        },
+        "examples": [
+          {
+            "purpose": "marketing_approval",
+            "document": {
+              "documentId": "pdf_1",
+              "revision": 1,
+              "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+            },
+            "templateVersionId": "approval_2",
+            "signers": [
+              {
+                "partyId": "seller_1",
+                "role": "seller",
+                "order": 1
+              }
+            ],
+            "quoteVersionId": "quote_7",
+            "totalAudCents": 44900
+          }
+        ]
+      },
+      "Signature": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version",
+          "updatedAt",
+          "journeyId",
+          "order",
+          "provider",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "journeyId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "order": {
+            "$ref": "#/components/schemas/SignatureOrder"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "docusign",
+              "annature"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "sent",
+              "part_signed",
+              "collecting_evidence",
+              "completed",
+              "declined",
+              "expired",
+              "void_pending",
+              "voided",
+              "failed",
+              "reconciling"
+            ]
+          },
+          "signed": {
+            "$ref": "#/components/schemas/FileRef"
+          },
+          "certificate": {
+            "$ref": "#/components/schemas/FileRef"
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "if": {
+          "properties": {
+            "status": {
+              "const": "completed"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "signed",
+            "certificate",
+            "completedAt"
+          ]
+        },
+        "else": {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "signed"
+                ]
+              },
+              {
+                "required": [
+                  "certificate"
+                ]
+              },
+              {
+                "required": [
+                  "completedAt"
+                ]
+              }
+            ]
+          }
+        },
+        "examples": [
+          {
+            "version": 1,
+            "updatedAt": "2026-12-22T05:00:00Z",
+            "id": "sig_1",
+            "journeyId": "sale_1",
+            "order": {
+              "purpose": "marketing_approval",
+              "document": {
+                "documentId": "pdf_1",
+                "revision": 1,
+                "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+              },
+              "templateVersionId": "approval_2",
+              "signers": [
+                {
+                  "partyId": "seller_1",
+                  "role": "seller",
+                  "order": 1
+                }
+              ],
+              "quoteVersionId": "quote_7",
+              "totalAudCents": 44900
+            },
+            "provider": "docusign",
+            "status": "queued"
+          },
+          {
+            "version": 2,
+            "updatedAt": "2026-12-22T05:10:00Z",
+            "id": "sig_1",
+            "journeyId": "sale_1",
+            "order": {
+              "purpose": "marketing_approval",
+              "document": {
+                "documentId": "pdf_1",
+                "revision": 1,
+                "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+              },
+              "templateVersionId": "approval_2",
+              "signers": [
+                {
+                  "partyId": "seller_1",
+                  "role": "seller",
+                  "order": 1
+                }
+              ],
+              "quoteVersionId": "quote_7",
+              "totalAudCents": 44900
+            },
+            "provider": "docusign",
+            "status": "completed",
+            "signed": {
+              "documentId": "signed_1",
+              "revision": 1,
+              "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "certificate": {
+              "documentId": "cert_1",
+              "revision": 1,
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            },
+            "completedAt": "2026-12-22T05:10:00Z"
+          }
+        ]
+      },
+      "VoidOrder": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedVersion",
+          "reason"
+        ],
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "replaced",
+              "withdrawn",
+              "incorrect_recipient"
+            ]
+          }
+        },
+        "examples": [
+          {
+            "expectedVersion": 1,
+            "reason": "replaced"
+          }
+        ]
+      },
+      "CheckOrder": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "partyId",
+          "side",
+          "entityKind",
+          "reportingEntityId",
+          "policyVersionId",
+          "authorityRecordId"
+        ],
+        "properties": {
+          "partyId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "seller",
+              "buyer"
+            ]
+          },
+          "entityKind": {
+            "type": "string",
+            "enum": [
+              "individual",
+              "company",
+              "trust",
+              "smsf",
+              "sole_trader"
+            ]
+          },
+          "reportingEntityId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "policyVersionId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "authorityRecordId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "examples": [
+          {
+            "partyId": "seller_1",
+            "side": "seller",
+            "entityKind": "individual",
+            "reportingEntityId": "agency_1",
+            "policyVersionId": "policy_3",
+            "authorityRecordId": "auth_5"
+          }
+        ]
+      },
+      "Check": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version",
+          "updatedAt",
+          "journeyId",
+          "partyId",
+          "side",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "journeyId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "partyId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "seller",
+              "buyer"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "action_required",
+              "processing",
+              "in_review",
+              "closed",
+              "unavailable"
+            ]
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "examples": [
+          {
+            "version": 1,
+            "updatedAt": "2026-12-22T05:00:00Z",
+            "id": "check_1",
+            "journeyId": "sale_1",
+            "partyId": "seller_1",
+            "side": "seller",
+            "status": "action_required"
+          }
+        ],
+        "description": "Privacy-safe projection only. Closed does not communicate an outcome."
+      },
+      "Review": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedVersion",
+          "decision",
+          "evidenceId",
+          "policyVersionId"
+        ],
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "satisfied",
+              "request_information",
+              "escalate",
+              "do_not_proceed"
+            ]
+          },
+          "evidenceId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "policyVersionId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "examples": [
+          {
+            "expectedVersion": 1,
+            "decision": "escalate",
+            "evidenceId": "ev_2",
+            "policyVersionId": "policy_3"
+          }
+        ]
+      },
+      "RestrictedDecision": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "checkId",
+          "version",
+          "reviewId",
+          "decision",
+          "reviewedAt",
+          "reviewerId"
+        ],
+        "properties": {
+          "checkId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reviewId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "satisfied",
+              "request_information",
+              "escalate",
+              "do_not_proceed"
+            ]
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewerId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "examples": [
+          {
+            "checkId": "check_1",
+            "version": 2,
+            "reviewId": "decision_2",
+            "decision": "escalate",
+            "reviewedAt": "2026-12-22T05:10:00Z",
+            "reviewerId": "staff_1"
+          }
+        ]
+      },
+      "Launch": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "url",
+          "expiresAt"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "examples": [
+          {
+            "url": "https://settled.example/launch/example",
+            "expiresAt": "2026-12-22T05:10:00Z"
+          }
+        ],
+        "description": "Short-lived HTTPS URL. Authorise the viewer at redemption. Never persist bearer URLs in logs, analytics or replay records."
+      },
+      "TrackOrder": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source",
+              "subscriberId",
+              "workspaceLinkId",
+              "consentRecordId",
+              "contractId"
+            ],
+            "properties": {
+              "source": {
+                "type": "string",
+                "const": "pexa"
+              },
+              "subscriberId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "workspaceLinkId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "consentRecordId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "contractId": {
+                "$ref": "#/components/schemas/Id"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source",
+              "practitionerPartyId",
+              "contractId"
+            ],
+            "properties": {
+              "source": {
+                "type": "string",
+                "const": "practitioner"
+              },
+              "practitionerPartyId": {
+                "$ref": "#/components/schemas/Id"
+              },
+              "contractId": {
+                "$ref": "#/components/schemas/Id"
+              }
+            }
+          }
+        ],
+        "examples": [
+          {
+            "source": "pexa",
+            "subscriberId": "sub_1",
+            "workspaceLinkId": "link_1",
+            "consentRecordId": "consent_1",
+            "contractId": "contract_2"
+          },
+          {
+            "source": "practitioner",
+            "practitionerPartyId": "lawyer_1",
+            "contractId": "contract_2"
+          }
+        ],
+        "description": "References only. A subscriber-authorised server-side binding resolves the provider workspace. No unrestricted workspace lookup."
+      },
+      "Milestone": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "eventId",
+          "kind",
+          "source",
+          "occurredAt",
+          "receivedAt"
+        ],
+        "properties": {
+          "eventId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "rescheduled",
+              "ready",
+              "delayed",
+              "completed",
+              "cancelled"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "pexa",
+              "practitioner"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "if": {
+          "properties": {
+            "kind": {
+              "enum": [
+                "scheduled",
+                "rescheduled"
+              ]
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "scheduledAt"
+          ]
+        }
+      },
+      "Tracking": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version",
+          "updatedAt",
+          "journeyId",
+          "source",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "journeyId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "pexa",
+              "practitioner"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "linking",
+              "active",
+              "stale",
+              "closed",
+              "revoked",
+              "failed"
+            ]
+          },
+          "latest": {
+            "$ref": "#/components/schemas/Milestone"
+          },
+          "lastConfirmedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "examples": [
+          {
+            "version": 1,
+            "updatedAt": "2026-12-22T05:00:00Z",
+            "id": "tracker_1",
+            "journeyId": "sale_1",
+            "source": "pexa",
+            "status": "linking"
+          }
+        ]
+      },
+      "RecordMilestone": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedVersion",
+          "kind",
+          "occurredAt",
+          "evidenceId"
+        ],
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "rescheduled",
+              "ready",
+              "delayed",
+              "completed",
+              "cancelled"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "evidenceId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "if": {
+          "properties": {
+            "kind": {
+              "enum": [
+                "scheduled",
+                "rescheduled"
+              ]
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "scheduledAt"
+          ]
+        },
+        "examples": [
+          {
+            "expectedVersion": 1,
+            "kind": "rescheduled",
+            "occurredAt": "2026-12-22T05:00:00Z",
+            "scheduledAt": "2027-01-21T14:00:00+10:00",
+            "evidenceId": "ev_3"
+          }
+        ]
+      },
+      "Stop": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expectedVersion",
+          "reason"
+        ],
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "consent_withdrawn",
+              "matter_closed",
+              "incorrect_link"
+            ]
+          }
+        },
+        "examples": [
+          {
+            "expectedVersion": 2,
+            "reason": "consent_withdrawn"
+          }
+        ]
+      },
+      "Timeline": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "events"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "nextCursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          }
+        },
+        "examples": [
+          {
+            "events": [
+              {
+                "eventId": "event_2",
+                "kind": "rescheduled",
+                "source": "practitioner",
+                "occurredAt": "2026-12-22T05:00:00Z",
+                "receivedAt": "2026-12-22T05:10:00Z",
+                "scheduledAt": "2027-01-21T14:00:00+10:00"
+              }
+            ]
+          }
+        ]
+      },
+      "JourneyServices": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "signatures",
+          "checks",
+          "trackers"
+        ],
+        "properties": {
+          "signatures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Signature"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Check"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "trackers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tracking"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "nextCursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250
+          }
+        },
+        "examples": [
+          {
+            "signatures": [
+              {
+                "version": 1,
+                "updatedAt": "2026-12-22T05:00:00Z",
+                "id": "sig_1",
+                "journeyId": "sale_1",
+                "order": {
+                  "purpose": "marketing_approval",
+                  "document": {
+                    "documentId": "pdf_1",
+                    "revision": 1,
+                    "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+                  },
+                  "templateVersionId": "approval_2",
+                  "signers": [
+                    {
+                      "partyId": "seller_1",
+                      "role": "seller",
+                      "order": 1
+                    }
+                  ],
+                  "quoteVersionId": "quote_7",
+                  "totalAudCents": 44900
+                },
+                "provider": "docusign",
+                "status": "queued"
+              }
+            ],
+            "checks": [
+              {
+                "version": 1,
+                "updatedAt": "2026-12-22T05:00:00Z",
+                "id": "check_1",
+                "journeyId": "sale_1",
+                "partyId": "seller_1",
+                "side": "seller",
+                "status": "action_required"
+              }
+            ],
+            "trackers": [
+              {
+                "version": 1,
+                "updatedAt": "2026-12-22T05:00:00Z",
+                "id": "tracker_1",
+                "journeyId": "sale_1",
+                "source": "pexa",
+                "status": "linking"
+              }
+            ]
+          }
+        ]
+      },
+      "AdapterEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "eventId",
+          "connectionId",
+          "source",
+          "sourceEventId",
+          "resourceId",
+          "resourceType",
+          "occurredAt",
+          "receivedAt",
+          "evidenceId",
+          "change"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "1.0"
+          },
+          "eventId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "connectionId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "archistar",
+              "landchecker",
+              "docusign",
+              "annature",
+              "bronid",
+              "pexa",
+              "practitioner"
+            ]
+          },
+          "sourceEventId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "resourceId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "resourceType": {
+            "type": "string",
+            "enum": [
+              "report",
+              "signature",
+              "check",
+              "tracker"
+            ]
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "evidenceId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "change": {
+            "type": "string",
+            "enum": [
+              "refresh",
+              "result_available",
+              "evidence_available",
+              "access_revoked",
+              "manual_milestone"
+            ]
+          }
+        },
+        "examples": [
+          {
+            "schemaVersion": "1.0",
+            "eventId": "event_1",
+            "connectionId": "conn_1",
+            "source": "bronid",
+            "sourceEventId": "delivery_1",
+            "resourceId": "check_1",
+            "resourceType": "check",
+            "occurredAt": "2026-12-22T05:00:00Z",
+            "receivedAt": "2026-12-22T05:10:00Z",
+            "evidenceId": "ev_2",
+            "change": "refresh"
+          }
+        ],
+        "description": "Internal durable inbox message. Provider event IDs and evidence are restricted to the worker. No external endpoint accepts this shape."
+      }
+    }
+  },
+  "x-internal-adapter-event": {
+    "$ref": "#/components/schemas/AdapterEvent"
+  }
+}

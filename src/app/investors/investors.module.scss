@@ -72,6 +72,10 @@ $line: #cdd0c3;
   svg { width: 38%; }
 }
 .info { position: absolute; bottom: 5%; left: 4%; color: white; font-size: 14px; }
+.waiting {
+  position: absolute; top: 12px; left: 12px; pointer-events: none;
+  padding: 5px 12px; border-radius: 24px; background: $ink; color: $paper; font-size: 14px;
+}
 .chapters {
   display: flex;
   flex-direction: column;
@@ -104,9 +108,10 @@ $line: #cdd0c3;
     padding: 10px 16px;
     border: 1px solid #a7afa1;
     border-radius: 32px;
-    &::after { content: "↓"; margin-left: 12px; }
+    &[download]::after { content: "↓"; margin-left: 12px; }
     &:hover { background: #e6e9dc; }
   }
+  .direct { background: $ink; color: $paper; margin-right: 12px; &:hover { background: $leaf; } }
 }
 .note { margin: 24px 0 0; padding-top: 18px; border-top: 1px solid $line; color: #506052; font-size: 14px; line-height: 1.6; }
 @media (max-width: 1020px) {

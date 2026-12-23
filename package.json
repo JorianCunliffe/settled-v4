@@ -22,6 +22,7 @@
     "axios": "^1.8.4",
     "bootstrap": "^5.3.2",
     "chart.js": "^4.4.1",
+    "hls.js": "1.7.5",
     "isotope-layout": "^3.0.6",
     "jose": "^6.2.3",
     "jquery": "^3.7.1",

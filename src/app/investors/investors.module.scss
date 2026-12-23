@@ -1,0 +1,119 @@
+$paper: #f7f6ef;
+$ink: #18291f;
+$leaf: #50683c;
+$line: #cdd0c3;
+
+.page {
+  background: $paper;
+  color: $ink;
+  font: 16px/1.5 Geist, "Segoe UI", sans-serif;
+  min-height: 100vh;
+  padding-bottom: 40px;
+
+  a { color: inherit; text-decoration: none; }
+  button { font: inherit; color: inherit; background: none; border: 0; }
+  :focus-visible { outline: 3px solid #397fb2; outline-offset: 3px; }
+  h1 {
+    margin: clamp(24px, 3vw, 44px) 0;
+    color: $ink;
+    font: inherit;
+    font-weight: 500;
+    font-size: clamp(44px, 5.3vw, 78px);
+    letter-spacing: -.066em;
+    line-height: 1;
+    em { font: italic 500 1.05em/1 "EB Garamond", Georgia, serif; color: $leaf; letter-spacing: -.05em; }
+  }
+  h2 { margin: 0; font: inherit; font-weight: 600; color: $ink; }
+}
+.frame { width: min(100% - clamp(36px, 8vw, 144px), 1400px); margin: auto; }
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 76px;
+  font-size: 14px;
+  border-bottom: 1px solid $line;
+  img { width: 105px; height: auto; }
+  span { margin-left: 6px; }
+  a:hover { text-decoration: underline; text-underline-offset: 4px; }
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 27vw, 390px);
+  gap: 22px clamp(24px, 3vw, 48px);
+}
+.screen {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  align-self: start;
+  border-radius: 16px;
+  background: $ink;
+  overflow: hidden;
+  video { display: block; width: 100%; height: 100%; }
+  :focus-visible { outline-offset: -4px; }
+  .cover {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(transparent 60%, rgba(8, 22, 16, .74)), url('/videos/investors/preview.jpg') center / cover;
+    &:hover .play { transform: scale(1.06); }
+  }
+}
+.play {
+  display: grid;
+  place-items: center;
+  width: clamp(60px, 7vw, 94px);
+  aspect-ratio: 1;
+  background: $paper;
+  border-radius: 50%;
+  transition: transform .2s;
+  svg { width: 38%; }
+}
+.info { position: absolute; bottom: 5%; left: 4%; color: white; font-size: 14px; }
+.chapters {
+  display: flex;
+  flex-direction: column;
+  font-size: clamp(14px, 1.1vw, 16px);
+  h2 { font-size: 21px; padding-bottom: 12px; letter-spacing: -.035em; }
+  button {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-height: 43px;
+    padding: 8px;
+    text-align: left;
+    border-top: 1px solid $line;
+    span { font-size: .9em; font-variant-numeric: tabular-nums; color: $leaf; flex: 0 0 53px; }
+    &:last-child { border-bottom: 1px solid $line; }
+    &:hover { background: #e9ecdf; }
+    &[aria-current] { background: #dee6d2; font-weight: 600; }
+  }
+}
+.downloads {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  h2 { margin-right: 10px; }
+  p { width: 100%; color: $ink; margin: 0; }
+  a {
+    padding: 10px 16px;
+    border: 1px solid #a7afa1;
+    border-radius: 32px;
+    &::after { content: "↓"; margin-left: 12px; }
+    &:hover { background: #e6e9dc; }
+  }
+}
+.note { margin: 24px 0 0; padding-top: 18px; border-top: 1px solid $line; color: #506052; font-size: 14px; line-height: 1.6; }
+@media (max-width: 1020px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .chapters button { min-height: 46px; }
+  .downloads h2 { width: 100%; }
+  .downloads a { padding: 10px 12px; }
+  .info { font-size: 12px; }
+  .header { min-height: 66px; }
+}

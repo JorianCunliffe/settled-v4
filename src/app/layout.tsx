@@ -1,6 +1,7 @@
 'use client'
 import "../styles/index.scss";
 import { Provider } from "react-redux";
+import { usePathname } from "next/navigation";
 import store from "@/redux/store";
 
 export default function RootLayout({
@@ -10,23 +11,25 @@ export default function RootLayout({
 }) {
 
   const isDev = process.env.NODE_ENV === 'development'
+  const isInvestorBriefing = usePathname() === "/investors"
 
   return (
     <html lang="en" suppressHydrationWarning={isDev}>
       <head>
         <meta name="keywords" content="seller portal, real estate, home selling, agent matching" />
-        <meta
-          name="description"
-          content="Settled is a seller-guided property portal built on the Hozn frontend and reworked for Vercel deployment."
-        />
-        <meta property="og:site_name" content="Settled" />
-        <meta property="og:url" content="https://settled.vercel.app" />
-        <meta property="og:type" content="website" />
-        <meta property="og:title" content="Settled Seller Portal" />
-        <meta property="og:image" content="/assets/images/logo/settled-logo.png" />
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" content="Settled Seller Portal" />
-        <meta name="twitter:image" content="/assets/images/logo/settled-logo.png" />
+        {!isInvestorBriefing && (
+          <>
+            <meta name="description" content="Settled is a seller-guided property portal built on the Hozn frontend and reworked for Vercel deployment." />
+            <meta property="og:site_name" content="Settled" />
+            <meta property="og:url" content="https://settled.vercel.app" />
+            <meta property="og:type" content="website" />
+            <meta property="og:title" content="Settled Seller Portal" />
+            <meta property="og:image" content="/assets/images/logo/settled-logo.png" />
+            <meta name="twitter:card" content="summary_large_image" />
+            <meta name="twitter:title" content="Settled Seller Portal" />
+            <meta name="twitter:image" content="/assets/images/logo/settled-logo.png" />
+          </>
+        )}
         {/* For IE  */}
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         {/* For Resposive Device */}

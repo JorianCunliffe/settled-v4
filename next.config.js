@@ -1,10 +1,16 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  async redirects() {
+    return [{
+      source: "/investors/settled-master-plan-and-decision-schedule.docx",
+      destination: "/investors/settled-founder-plan.docx",
+      permanent: true,
+    }]
+  },
   async headers() {
     return [
       ["settled-capital-and-exit-model.xlsx", "Settled - Capital and exit model.xlsx"],
-      ["settled-founder-plan.docx", "Settled - Founder plan.docx"],
-      ["settled-master-plan-and-decision-schedule.docx", "Settled - Master plan and decision schedule.docx"],
+      ["settled-founder-plan.docx", "Settled - Founder plan and decision schedule.docx"],
     ].map(([path, filename]) => ({
       source: `/investors/${path}`,
       headers: [

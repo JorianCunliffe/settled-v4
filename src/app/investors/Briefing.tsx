@@ -147,8 +147,7 @@ export default function Briefing() {
         <section>
           <h2>Download documents</h2>
           <a href="/investors/settled-capital-and-exit-model.xlsx" download>Capital and exit model · Excel</a>
-          <a href="/investors/settled-founder-plan.docx" download>Founder plan · Word</a>
-          <a href="/investors/settled-master-plan-and-decision-schedule.docx" download>Master plan and decision schedule · Word</a>
+          <a href="/investors/settled-founder-plan.docx" download>Founder plan and decision schedule · Word</a>
         </section>
       </div>
     </div>

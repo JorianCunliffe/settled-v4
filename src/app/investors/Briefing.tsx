@@ -139,6 +139,7 @@ export default function Briefing() {
         {failed && <p role="alert">Playback was interrupted. Open the video directly or download a copy below.</p>}
         <a href={compact} className={styles.direct}>Open video directly ↗</a>
         <h2>Download</h2>
+        <a href="/investors/settled-capital-and-exit-model.xlsx" download>Capital and exit model · Excel</a>
         <a href={film + ".mp4"} download>Full HD · 54 MB</a>
         <a href={compact} download>Compact · 13 MB</a>
         <a href={film + ".vtt"} download>Captions · VTT</a>

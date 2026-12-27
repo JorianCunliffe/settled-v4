@@ -97,14 +97,21 @@ $line: #cdd0c3;
 }
 .downloads {
   grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
+  display: grid;
+  gap: 16px;
   font-size: 14px;
-  h2 { margin-right: 10px; }
+  section {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  h2 { flex: 0 0 160px; }
   p { width: 100%; color: $ink; margin: 0; }
   a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     padding: 10px 16px;
     border: 1px solid #a7afa1;
     border-radius: 32px;
@@ -117,8 +124,12 @@ $line: #cdd0c3;
 @media (max-width: 1020px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
   .chapters button { min-height: 46px; }
-  .downloads h2 { width: 100%; }
+  .downloads h2 { flex-basis: 100%; }
   .downloads a { padding: 10px 12px; }
   .info { font-size: 12px; }
   .header { min-height: 66px; }
+}
+@media (max-width: 600px) {
+  .downloads a { width: 100%; }
+  .downloads .direct { margin-right: 0; }
 }

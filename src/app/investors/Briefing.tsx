@@ -137,12 +137,19 @@ export default function Briefing() {
       </section>
       <div className={styles.downloads}>
         {failed && <p role="alert">Playback was interrupted. Open the video directly or download a copy below.</p>}
-        <a href={compact} className={styles.direct}>Open video directly ↗</a>
-        <h2>Download</h2>
-        <a href="/investors/settled-capital-and-exit-model.xlsx" download>Capital and exit model · Excel</a>
-        <a href={film + ".mp4"} download>Full HD · 54 MB</a>
-        <a href={compact} download>Compact · 13 MB</a>
-        <a href={film + ".vtt"} download>Captions · VTT</a>
+        <section>
+          <h2>Video</h2>
+          <a href={compact} className={styles.direct}>Open video directly ↗</a>
+          <a href={film + ".mp4"} download>Full HD · 54 MB</a>
+          <a href={compact} download>Compact · 13 MB</a>
+          <a href={film + ".vtt"} download>Captions · VTT</a>
+        </section>
+        <section>
+          <h2>Download documents</h2>
+          <a href="/investors/settled-capital-and-exit-model.xlsx" download>Capital and exit model · Excel</a>
+          <a href="/investors/settled-founder-plan.docx" download>Founder plan · Word</a>
+          <a href="/investors/settled-master-plan-and-decision-schedule.docx" download>Master plan and decision schedule · Word</a>
+        </section>
       </div>
     </div>
   );

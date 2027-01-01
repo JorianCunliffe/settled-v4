@@ -17,6 +17,7 @@ export default async function Page({
     "seller",
     "agent",
     "photography",
+    "bridge",
     "negotiation",
   ].includes(searchParams.view || "")
     ? searchParams.view!

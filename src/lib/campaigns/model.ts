@@ -1,3 +1,4 @@
+import { bridgeNext, bridgeAlerts, type BridgeState } from "./bridge";
 import type { SellerFeedback, PublicRating } from "./ratings";
 import { sumMoney, retained, type Commission } from "./commission";
 import {
@@ -37,7 +38,26 @@ export type Facts = {
   fields: Record<string, string>;
   source: "Rules" | "AI";
 };
+export type MailFile = { id: string; name: string; type: string; size: number };
 export type Mail = {
+  parentId?: string;
+  files?: MailFile[];
+  /** Internal transport data is never returned to participants. */
+  transport?: {
+    reminder?: string;
+    inbound?: string;
+    rfcId?: string;
+    providerId?: string;
+    originalKey?: string;
+    leaseUntil?: number;
+    retryAt?: number;
+    receipt?: string;
+    statusAt?: string;
+    aiLease?: number;
+    analyse?: boolean;
+    revision?: string;
+    referenceIds?: string[];
+  };
   id: string;
   from: Party | "system";
   to: Party;
@@ -46,7 +66,17 @@ export type Mail = {
   at: string;
   stage: JourneyState;
   facts: Facts;
-  delivery: "Delivered in app" | "Queued" | "Relayed" | "Retry";
+  delivery:
+    | "Delivered in app"
+    | "Queued"
+    | "Relayed"
+    | "Retry"
+    | "Delivered"
+    | "Bounced"
+    | "Failed"
+    | "Delayed"
+    | "Complaint"
+    | "Cancelled";
   remoteId?: string;
   attempts?: number;
   aiAttempts?: number;
@@ -89,6 +119,29 @@ export type Offer = {
   decided?: string;
 };
 export type Campaign = {
+  bridge?: BridgeState;
+  relayConsent?: Partial<Record<Party, boolean>>;
+  relayVerified?: Partial<Record<Party, boolean>>;
+  relayDisabled?: boolean;
+  relayAuth?: Partial<
+    Record<
+      Party,
+      {
+        binding: string;
+        nonce: string;
+        issued: number;
+        tries: number;
+        lease?: number;
+        providerId?: string;
+        sent?: boolean;
+        verifiedAt?: string;
+        consentAt: string;
+      }
+    >
+  >;
+  bridgeExample?: boolean;
+  coordinatorId?: string;
+  prepMandate?: { actorId: string; at: string; revision: string };
   id: string;
   journey: SellerJourney;
   org: string;
@@ -254,6 +307,8 @@ export function nextAction(s: Campaign) {
   if (s.offers.some((o) => o.decision === "Pending"))
     return "Seller · Review offer";
   if (status(s) === "Negotiating") return desk + " · Follow up counteroffer";
+  const waiting = bridgeNext(s);
+  if (waiting) return waiting;
   const task = s.journey.checklist.find(
     (t) => !t.done && t.state === s.journey.currentState,
   );
@@ -279,7 +334,11 @@ export function attention(s: Campaign, at: string) {
     .find(
       (m) => m.from === "system" && m.subject === "Campaign performance check",
     );
-  const issues = [];
+  const issues = bridgeAlerts(s, at);
+  if (
+    s.mail.some((m) => ["Failed", "Bounced", "Complaint"].includes(m.delivery))
+  )
+    issues.push("Email delivery needs attention");
   if (!s.sold && current.over > 0)
     issues.push(duration(current.over) + " over target");
   if (open && hours(open.at, at) > 24) issues.push("Open home update overdue");

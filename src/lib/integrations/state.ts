@@ -1,3 +1,4 @@
+import type { PoolClient } from "pg";
 import { createHash, randomUUID } from "node:crypto";
 import { getPool } from "@/lib/seller-journey-db";
 import type { components } from "./schema";
@@ -58,6 +59,7 @@ export interface Workspace {
     string,
     import("../campaigns/portal-feedback").PortalRecord
   >;
+  campaignIndex?: string[];
   campaigns?: import("../campaigns/model").Book;
   demoSale?: import("../seller-journey").SellerJourney;
   demoPreview?: import("../listings").CreatedListing;
@@ -123,7 +125,7 @@ let ready: Promise<unknown> | undefined;
 // Each owner has an isolated pilot workspace. Serialize delivery, review and replay decisions.
 export async function transaction<T>(
   owner: string,
-  fn: (store: Workspace) => Promise<T> | T,
+  fn: (store: Workspace,client?:PoolClient) => Promise<T> | T,
 ): Promise<T> {
   const pool = getPool();
   if (!pool) {
@@ -166,7 +168,7 @@ export async function transaction<T>(
     );
     const store: Workspace = rows[0].payload;
     const before = JSON.stringify(store);
-    const result = await fn(store);
+    const result = await fn(store,client);
     const after = JSON.stringify(store);
     if (before !== after)
       await client.query(

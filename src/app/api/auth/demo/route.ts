@@ -40,6 +40,7 @@ export async function POST(request: Request) {
           "/dashboard?view=agent",
           "/dashboard?view=seller",
           "/dashboard?view=photography",
+          "/dashboard?view=bridge",
           "/dashboard?view=negotiation",
         ].includes(destination)
           ? destination

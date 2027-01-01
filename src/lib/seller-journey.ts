@@ -25,7 +25,22 @@ export interface TimelineEntry {
   note: string;
 }
 
+// New campaign records use stable keys. Resolve historical rows by their
+// original label, never by checklist position or a partial title.
+export const preparationKeys = {
+  scheduling: "prep.photography.schedule",
+  marketing: "prep.marketing.approval",
+} as const;
+export type PreparationKey = typeof preparationKeys[keyof typeof preparationKeys];
+export function preparationKey(item: Pick<ChecklistItem,"key"|"title"|"state">) {
+  if (item.state !== "prep_in_progress") return;
+  if (item.key) return item.key;
+  if (item.title === "Schedule photography and media") return preparationKeys.scheduling;
+  if (item.title === "Approve marketing copy and photos") return preparationKeys.marketing;
+}
+
 export interface ChecklistItem {
+  key?: PreparationKey;
   title: string;
   owner: JourneyActor;
   done: boolean;
@@ -107,6 +122,7 @@ export interface StageHelpGuide {
 export const helpGuidePlaceholderUrl = "/guides/help-guide-placeholder.pdf";
 
 export interface ChecklistTemplateItem {
+  key?: PreparationKey;
   title: string;
   owner: JourneyActor;
 }
@@ -351,9 +367,9 @@ export const stateMeta: Record<JourneyState, StageMeta> = {
       "Keep the comparable sales behind the price guide on file — it needs to stand up if a buyer or regulator asks.",
     checklist: [
       { title: "Book styling and pre-listing maintenance", owner: "agent" },
-      { title: "Schedule photography and media", owner: "agent" },
+      { key: preparationKeys.scheduling, title: "Schedule photography and media", owner: "agent" },
       { title: "Prepare contract of sale and disclosures", owner: "agent" },
-      { title: "Approve marketing copy and photos", owner: "seller" },
+      { key: preparationKeys.marketing, title: "Approve marketing copy and photos", owner: "seller" },
     ],
     helpVideo: {
       url: "/videos/seller/prep_in_progress.mp4",
@@ -738,9 +754,9 @@ export const sampleJourney: SellerJourney = {
     { title: "Upload photo ID for contract verification", owner: "seller", done: false, state: "agent_appointed" },
     { title: "Agree on the marketing plan and budget", owner: "agent", done: false, state: "agent_appointed" },
     { title: "Book styling and pre-listing maintenance", owner: "agent", done: false, state: "prep_in_progress" },
-    { title: "Schedule photography and media", owner: "agent", done: false, state: "prep_in_progress" },
+    { key: preparationKeys.scheduling, title: "Schedule photography and media", owner: "agent", done: false, state: "prep_in_progress" },
     { title: "Prepare contract of sale and disclosures", owner: "agent", done: false, state: "prep_in_progress" },
-    { title: "Approve marketing copy and photos", owner: "seller", done: false, state: "prep_in_progress" },
+    { key: preparationKeys.marketing, title: "Approve marketing copy and photos", owner: "seller", done: false, state: "prep_in_progress" },
     { title: "Give final sign-off on copy, photos, and price guide", owner: "seller", done: false, state: "ready_for_listing" },
     { title: "Confirm inspection times", owner: "agent", done: false, state: "ready_for_listing" },
     { title: "Share weekly campaign report with the seller", owner: "agent", done: false, state: "live_on_portals" },

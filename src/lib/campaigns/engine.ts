@@ -1,3 +1,12 @@
+import {
+  bridgeBlocks,
+  processMail,
+  newText,
+  reviewBridge,
+  resetBridge,
+} from "./bridge";
+import { active, aliases, identityChange, revoke, parties } from "./identity";
+import type { MailFile } from "./model";
 import { randomUUID as uid } from "node:crypto";
 import {
   buildDemoJourney,
@@ -118,11 +127,13 @@ function post(
     subject,
     body,
     stage,
-    facts: extract(stage, body),
+    facts: extract(stage, newText(body)),
     delivery:
       !s.direct && relay && s.contactApproved ? "Queued" : "Delivered in app",
     ...(remoteId ? { remoteId } : {}),
   };
+  if (message.delivery === "Queued")
+    message.transport = { revision: s.aliases[to], analyse: from !== "system" };
   s.mail.push(message);
   return message;
 }
@@ -181,6 +192,11 @@ export function communicate(
   body: string,
   relay: boolean,
   remoteId?: string,
+  data: {
+    parentId?: string;
+    files?: MailFile[];
+    mode?: "auto" | "observe";
+  } = {},
 ) {
   check(!/[\r\n]/.test(subject), "Invalid subject.");
   const message = post(
@@ -193,8 +209,40 @@ export function communicate(
     relay,
     remoteId,
   );
+  if (data.parentId) {
+    check(
+      s.mail.some(
+        (x) =>
+          x.id === data.parentId &&
+          x.id !== message.id &&
+          (x.from === from || x.to === from),
+      ),
+      "This message is unavailable.",
+      409,
+    );
+    message.parentId = data.parentId;
+  }
+  if (data.files?.length) message.files = data.files;
+  if (!s.direct && data.mode) {
+    processMail(s, message, data.mode);
+    if (s.prepMandate && s.prepMandate.revision !== mandateRevision(s))
+      delete s.prepMandate;
+  }
   // A labelled agent reply can satisfy one outstanding inspection. No fuzzy matching.
-  if (from === "agent" && message.stage === "live_on_portals") {
+  if (
+    from === "agent" &&
+    message.stage === "live_on_portals" &&
+    (!remoteId ||
+      (data.mode === "auto" &&
+        message.parentId &&
+        s.mail.some(
+          (x) =>
+            x.id === message.parentId &&
+            x.from === "system" &&
+            x.subject === "Open home results due" &&
+            s.opens.some((o) => !o.reported && o.at === x.at),
+        )))
+  ) {
     const waiting = s.opens.filter((o) => !o.reported);
     const f = message.facts.fields;
     if (
@@ -219,7 +267,7 @@ export function communicate(
   );
   return message;
 }
-function visible(b: Book, a: Actor) {
+export function visible(b: Book, a: Actor) {
   const { role, id, demo, scope } = a;
   if (role === "owner")
     return b.sales.filter((s) => s.org === scope && s.verified);
@@ -231,7 +279,10 @@ function visible(b: Book, a: Actor) {
     );
   if (role === "seller")
     return b.sales.filter((s) => (demo ? s.id === scope : s.sellerId === id));
-  return b.sales;
+  if (a.demo || role === "admin") return b.sales;
+  if (role === "coordinator")
+    return b.sales.filter((s) => s.coordinatorId === id);
+  return [];
 }
 function ownAgent(agent: Book["agents"][number], actor: Actor) {
   return (
@@ -385,7 +436,24 @@ export function view(
     people,
     groups,
     partners,
-    sales,
+    sales: sales.map((s) => ({
+      ...s,
+      contactApproved:
+        relay &&
+        active(
+          b,
+          b.sales.find((x) => x.id === s.id)!,
+        ),
+      relayAuth: undefined,
+      prepMandate: s.prepMandate
+        ? { ...s.prepMandate, actorId: "" }
+        : undefined,
+      mail: s.mail.map((m) => ({
+        ...m,
+        transport: undefined,
+        remoteId: undefined,
+      })),
+    })),
     summary: summaryFor(owner ? data : sales),
     relay,
     ai,
@@ -409,6 +477,7 @@ export function mutate(
   p: Input,
   relay: boolean,
   domain: string,
+  files: MailFile[] = [],
 ) {
   const { role, demo } = a;
   const staff = role === "coordinator" || role === "admin";
@@ -533,7 +602,7 @@ export function mutate(
       ),
       "This property already has an open sale.",
     );
-    const alias = (party: Party) => party + "." + id + "@" + domain;
+
     const sale: Campaign = {
       id,
       journey: j,
@@ -545,7 +614,7 @@ export function mutate(
       reports: 0,
       sellerId: demo ? uid() : a.id,
       contact: email(p),
-      aliases: { seller: alias("seller"), agent: alias("agent") },
+      aliases: aliases(domain),
       description: str(p, "description", 200),
       last: at,
       note: "",
@@ -600,10 +669,63 @@ export function mutate(
     );
     return;
   }
-  if (kind === "approveContact") {
-    allow(!demo && staff && !s.contactApproved);
-    s.contactApproved = true;
-    event(s, at, role, "Verified seller contact for email relay");
+  if (
+    kind === "requestVerification" ||
+    kind === "verifyInbox" ||
+    kind === "disableRelay"
+  ) {
+    const failure = identityChange(b, s, a, p, relay, at, domain);
+    if (failure) return { verificationError: failure };
+    if (kind === "verifyInbox" && s.contactApproved) {
+      for (const to of parties)
+        post(
+          s,
+          at,
+          "system",
+          to,
+          "Your Settled property mailbox is ready",
+          "Use Reply to reach the " +
+            (to === "agent" ? "seller" : "agent") +
+            " through Settled. Settled records this conversation and analyses messages to update the sale checklist. You can turn forwarding off in your property mailbox.",
+          true,
+        );
+    }
+  } else if (kind === "bridgeReview") {
+    allow(demo || (active(b, s) && automationMode(s) === "auto"));
+    try {
+      reviewBridge(s, str(p, "findingId"), role, str(p, "action"), at);
+    } catch (e) {
+      throw new Invalid(
+        e instanceof Error ? e.message : "Review unavailable.",
+        409,
+      );
+    }
+    if (s.prepMandate && s.prepMandate.revision !== mandateRevision(s))
+      delete s.prepMandate;
+  } else if (kind === "togglePrepMandate") {
+    allow(
+      (demo || (active(b, s) && automationMode(s) === "auto")) &&
+        role === "agent" &&
+        j.appointedAgentId === s.agent &&
+        stage === "prep_in_progress" &&
+        s.bridge?.mode === "auto" &&
+        !!s.bridge.photo &&
+        !s.bridge.photo.hold,
+    );
+    if (s.prepMandate) delete s.prepMandate;
+    else s.prepMandate = { actorId: a.id, at, revision: mandateRevision(s) };
+    event(
+      s,
+      at,
+      role,
+      s.prepMandate
+        ? "Authorised Ready to List after all preparation approvals"
+        : "Cancelled automatic readiness",
+    );
+  } else if (kind === "assignCoordinator") {
+    allow(!demo && role === "admin");
+    s.coordinatorId = str(p, "coordinatorId", 120);
+    event(s, at, role, "Assigned sale concierge");
   } else if (kind === "verify") {
     allow(staff && !!s.org && !s.verified && !s.sold);
     check(
@@ -636,8 +758,14 @@ export function mutate(
       at,
       role,
       str(p, "subject", 150),
-      str(p, "body", 4000),
-      relay,
+      str(p, "body", 16000),
+      relay && active(b, s),
+      undefined,
+      {
+        parentId: str(p, "parentId", 120, true) || undefined,
+        files,
+        mode: demo ? "auto" : automationMode(s),
+      },
     );
   } else if (kind === "task") {
     const tasks = j.checklist.filter(
@@ -654,6 +782,11 @@ export function mutate(
     )
       check(hasFinal(b.sellerFeedback?.[s.id]), finalPrompt, 409);
     for (const t of tasks) {
+      check(
+        !bridgeBlocks(s, t),
+        "Resolve the outstanding photography request in Email first.",
+        409,
+      );
       if (live && !s.direct && t.owner === "agent")
         check(
           s.opens.length && s.opens.every((o) => o.reported),
@@ -662,8 +795,10 @@ export function mutate(
       t.done = true;
       event(s, at, role, t.title);
     }
-    if (s.sold && j.checklist.every((t) => t.state !== "settled" || t.done))
+    if (s.sold && j.checklist.every((t) => t.state !== "settled" || t.done)) {
       s.sold.closed = at;
+      revoke(s);
+    }
   } else if (kind === "note") {
     allow(staff || role === "agent" || role === "seller");
     s.note = str(p, "note", 250);
@@ -774,6 +909,12 @@ export function mutate(
       (stage === "under_offer" && move.to === "live_on_portals");
     if (!back)
       check(
+        !bridgeBlocks(s),
+        "Finish the outstanding photography request first.",
+        409,
+      );
+    if (!back)
+      check(
         j.checklist.filter((t) => t.state === stage).every((t) => t.done),
         "Finish the outstanding stage tasks first.",
       );
@@ -839,9 +980,131 @@ export function mutate(
           note,
         });
     s.journey.timeline[s.journey.timeline.length - 1].at = at;
+    delete s.prepMandate;
+    resetBridge(s);
     s.note = "";
     s.nextCheck = !s.direct && move.to === "live_on_portals" ? at : undefined;
     tick(s, at, relay);
     event(s, at, role, stateMeta[move.to].label + " · " + note);
   } else throw new Invalid("Unknown action.");
+  if (["task", "bridgeReview", "togglePrepMandate"].includes(String(kind)))
+    applyMandate(b, s, at, demo, relay, domain);
+}
+
+export function automationMode(s: Campaign) {
+  const allow = process.env.CAMPAIGN_AUTO_SALES?.split(",").map((x) =>
+    x.trim(),
+  );
+  if (
+    !s.contactApproved ||
+    s.relayDisabled ||
+    process.env.CAMPAIGN_BRIDGE_MODE === "off"
+  )
+    return undefined;
+  return process.env.CAMPAIGN_BRIDGE_MODE === "auto" && allow?.includes(s.id)
+    ? "auto"
+    : "observe";
+}
+function mandateRevision(s: Campaign) {
+  const p = s.bridge?.photo;
+  return JSON.stringify([
+    s.agent,
+    s.journey.timeline.length,
+    p?.requestId,
+    p?.selected,
+    p?.files,
+    p?.hold,
+  ]);
+}
+export function applyMandate(
+  b: Book,
+  s: Campaign,
+  at: string,
+  demo: boolean,
+  relay: boolean,
+  domain: string,
+) {
+  const m = s.prepMandate;
+  if (
+    !m ||
+    s.journey.currentState !== "prep_in_progress" ||
+    s.bridge?.photo?.step !== "done" ||
+    bridgeBlocks(s) ||
+    m.revision !== mandateRevision(s) ||
+    (!demo &&
+      (automationMode(s) !== "auto" ||
+        !b.agents.some((x) => x.id === s.agent && x.userId === m.actorId)))
+  )
+    return;
+  const tasks = s.journey.checklist.filter(
+    (t) => t.state === "prep_in_progress",
+  );
+  if (!tasks.length || tasks.some((t) => !t.done)) return;
+  // A delegated move is subject to the normal campaign checks and can only target Ready to List.
+  mutate(
+    b,
+    { role: "agent", demo, scope: s.agent, id: m.actorId },
+    {
+      kind: "move",
+      id: s.id,
+      to: "ready_for_listing",
+      version: String(b.version),
+      at: new Date(Date.parse(at) + 36e6).toISOString().slice(0, 19),
+      reason: "Preparation complete under agent authority recorded " + m.at,
+    },
+    relay,
+    domain,
+  );
+}
+
+// A reminder references one outstanding evidence version. A changed or closed
+// request invalidates it before dispatch. Never send a reminder before delivery.
+export function outstanding(s: Campaign, at: string) {
+  const p = s.bridge?.photo;
+  const items: { key: string; owner: Party; source: string }[] = [];
+  const now = Date.parse(at);
+  if (p && !p.hold && p.step !== "done") {
+    const m = s.mail.find((x) => x.id === p.sourceId);
+    if (
+      m &&
+      (p.due
+        ? at > p.due
+        : now - Date.parse(m.transport?.statusAt || m.at) >= 48 * 3600000)
+    )
+      items.push({
+        key: [p.requestId, p.sourceId, p.step, p.due].join(":"),
+        owner: p.owner,
+        source: m.id,
+      });
+  }
+  for (const e of s.bridge?.events || [])
+    if (
+      e.status === "review" &&
+      e.due &&
+      e.due < at &&
+      (e.owner === "seller" || e.owner === "agent")
+    )
+      items.push({ key: e.id, source: e.mailId, owner: e.owner });
+  return items;
+}
+export function remind(b: Book, s: Campaign, at: string) {
+  if (!active(b, s) || automationMode(s) !== "auto") return;
+  for (const item of outstanding(s, at)) {
+    if (
+      s.mail.some((m) => m.transport?.reminder === item.key) ||
+      !s.mail.some((m) => m.id === item.source && m.delivery === "Delivered") ||
+      s.mail.length >= 999
+    )
+      continue;
+    const m = post(
+      s,
+      at,
+      "system",
+      item.owner,
+      "Sale follow-up",
+      "A task is waiting for you in your Settled property mailbox. Please check the current request there. Replies to this email go to the other participant.",
+      true,
+    );
+    m.transport!.reminder = item.key;
+  }
 }

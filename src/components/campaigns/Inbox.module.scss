@@ -1,0 +1,194 @@
+.inbox {
+  overflow-wrap: anywhere;
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 18px;
+  }
+  .panel {
+    min-width: 0;
+  }
+  .compose form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .addresses summary {
+    font-size: 14px;
+  }
+  .addresses a, button.link {
+    color: #395838;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .muted {
+    border-radius: 28px;
+    background: #eff1e9;
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+  .progress {
+    background: #edf3e5;
+    h2 {
+      font-size: clamp(22px, 2vw, 30px);
+      margin-top: 7px;
+    }
+    p {
+      color: #324936;
+    }
+  }
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    list-style: none;
+    margin: 22px 0 18px;
+    padding: 0;
+    li {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 5px;
+      font-size: 12px;
+      color: #495d4e;
+      text-align: center;
+      isolation: isolate;
+      position: relative;
+      &::before {
+        content: "";
+        background: #becbb2;
+        position: absolute;
+        height: 2px;
+        left: 50%;
+        top: 14px;
+        width: 100%;
+        z-index: -1;
+      }
+      &:last-child::before {
+        display: none;
+      }
+    }
+    span {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: #fffefa;
+      border: 1px solid #becbb2;
+      font-size: 14px;
+    }
+    [data-complete="true"] span {
+      background: #d0e6b8;
+      border-color: #aec993;
+      color: #243f27;
+    }
+    [aria-current="step"] {
+      color: #182f24;
+      font-weight: 600;
+      span {
+        background: #182f24;
+        color: white;
+        border-color: #182f24;
+      }
+    }
+  }
+  .guide, .reference, p.quote {
+    margin-top: 15px;
+    background: #fffefa;
+    padding: 14px;
+    border-radius: 12px;
+    display: grid;
+    gap: 9px;
+    justify-items: start;
+    min-width: 0;
+    > * { max-width: 100%; }
+    p { margin: 0; }
+    .actions { margin: 0; }
+  }
+  .reference, p.quote {
+    background: #f3f5ed;
+    border-left: 3px solid #8ba17c;
+    border-radius: 0 10px 10px 0;
+    white-space: pre-wrap;
+    font-size: 14px;
+  }
+  .actions {
+    margin: 10px 0;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    > * {
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+  }
+  .compose .actions {
+    margin: 0;
+  }
+  .file {
+    border-radius: 9px;
+    padding: 8px 12px;
+    background: #edf2e6;
+    font-size: 13px;
+  }
+  .options {
+    display: grid;
+    gap: 5px;
+    margin-bottom: 10px;
+    p {
+      background: #fffefa;
+      margin: 0;
+      padding: 10px;
+      border-radius: 9px;
+      font-size: 14px;
+    }
+    b {
+      margin-right: 6px;
+    }
+  }
+  .event {
+    padding: 0 0 20px 19px;
+    position: relative;
+    margin-left: 4px;
+    border-left: 1px solid #c8d6bc;
+    &::before {
+      content: "";
+      width: 9px;
+      height: 9px;
+      background: #64814c;
+      position: absolute;
+      left: -5px;
+      top: 5px;
+      border-radius: 50%;
+    }
+    p { margin: 4px 0; }
+    &:last-child {
+      border-color: transparent;
+      padding-bottom: 0;
+    }
+  }
+  .correspondence article {
+    scroll-margin-block-start: 26px;
+    &:focus {
+      outline: 2px solid #70895c;
+      outline-offset: 7px;
+      border-radius: 6px;
+    }
+  }
+  p.body {
+    white-space: pre-wrap;
+    color: #1e3225;
+  }
+  @media (max-width: 880px) {
+    .columns { display: flex; flex-direction: column; gap: 0; }
+    .panel { display: contents; }
+    .progress { order: 0; }
+    .review { order: 1; }
+    .compose { order: 2; }
+    .correspondence { order: 3; }
+    .activity { order: 4; }
+    .steps li { font-size: clamp(10px, 2.8vw, 12px); }
+  }
+}

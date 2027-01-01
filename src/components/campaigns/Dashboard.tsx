@@ -28,7 +28,8 @@ import {
   actorLabels,
   type JourneyActor,
 } from "@/lib/seller-journey";
-import { prompt } from "@/lib/campaigns/extract";
+import { Inbox } from "./Inbox";
+import { bridgeBlocks } from "@/lib/campaigns/bridge";
 import css from "./Dashboard.module.scss";
 import { Financial, CommissionField, type Metric } from "./Financial";
 import { CampaignRatings, RatingList, PrivateInbox } from "./SellerRatings";
@@ -551,7 +552,7 @@ function Portfolio({
   );
 }
 type Detail = Context & { s: Campaign };
-function Workflow({ d, send, s }: Detail) {
+function Workflow({ d, send, s, openEmail }: Detail & { openEmail: () => void }) {
   const j = s.journey,
     stage = j.currentState;
   const awaitingReview =
@@ -561,6 +562,7 @@ function Workflow({ d, send, s }: Detail) {
     !hasFinal(d.sellerFeedback[s.id]);
   const tasks = j.checklist.filter((t) => t.state === stage);
   const mine = tasks.filter((t) => t.owner === d.role && !t.done);
+  const pendingMail = bridgeBlocks(s);
   const moves = campaignMoves(s, d.role as JourneyActor);
   const group = d.groups.find((g) => g.id === s.org);
   const target = reference(s, "target"),
@@ -576,6 +578,14 @@ function Workflow({ d, send, s }: Detail) {
             </span>
           </div>
           <p>{awaitingReview ? finalPrompt : nextAction(s)}</p>
+          {!s.direct && (pendingMail || s.bridge?.photo || stage === "prep_in_progress") && (
+            <div className={css.between}>
+              <button className={css.secondary} onClick={openEmail}>
+                {pendingMail ? "Continue in property mailbox" : "Open property mailbox"}
+              </button>
+              {pendingMail && <small>Complete the outstanding photography step before moving on.</small>}
+            </div>
+          )}
           {tasks.map((t) => (
             <div className={css.line} key={t.title}>
               <span>
@@ -586,7 +596,7 @@ function Workflow({ d, send, s }: Detail) {
               {!t.done && t.owner === d.role && (
                 <button
                   className={css.secondary}
-                  disabled={awaitingReview && mine.length === 1}
+                  disabled={bridgeBlocks(s, t) || (awaitingReview && mine.length === 1)}
                   onClick={() => send("task", { title: t.title })}
                 >
                   Done
@@ -597,13 +607,13 @@ function Workflow({ d, send, s }: Detail) {
           {mine.length > 1 && (
             <button
               className={css.primary}
-              disabled={awaitingReview}
+              disabled={awaitingReview || mine.some((t) => bridgeBlocks(s, t))}
               onClick={() => send("task", { title: "all" })}
             >
               Complete my tasks
             </button>
           )}
-          {moves.map((move) => (
+          {!pendingMail && moves.map((move) => (
             <details
               key={move.to}
               open={
@@ -677,24 +687,6 @@ function Workflow({ d, send, s }: Detail) {
               <Delta change={difference(s.sold.price, target)} />
             </div>
           )}
-          {!s.direct &&
-            !d.demo &&
-            ["admin", "coordinator"].includes(d.role) &&
-            !s.contactApproved && (
-              <details>
-                <summary>Seller contact verification</summary>
-                <p>
-                  Confirm ownership and consent for {s.contact} before enabling
-                  external delivery.
-                </p>
-                <button
-                  className={css.secondary}
-                  onClick={() => send("approveContact")}
-                >
-                  Confirm verified address
-                </button>
-              </details>
-            )}
           {group && (
             <div className={css.line}>
               {group.name}
@@ -984,103 +976,6 @@ function CampaignTab({ d, s, send }: Detail) {
     </>
   );
 }
-function Inbox({ d, s, send }: Detail) {
-  const stage = s.journey.currentState;
-  const [filter, setFilter] = useState("");
-  const party = s.direct
-    ? null
-    : d.role === "agent" || d.role === "seller"
-      ? d.role
-      : null;
-  const messages = s.mail
-    .filter((m) => !filter || m.stage === filter)
-    .reverse();
-  return (
-    <>
-      <section>
-        <h2>Property mailbox</h2>
-        {s.direct ? (
-          <p>Direct sale · Updates appear here in Settled.</p>
-        ) : (
-          <p>
-            Seller · {s.aliases.seller}
-            <br />
-            Agent · {s.aliases.agent}
-          </p>
-        )}
-        <small>
-          {!s.direct && d.relay && s.contactApproved
-            ? "Email relay enabled"
-            : "Private in-app delivery only"}{" "}
-          ·{" "}
-          {d.ai
-            ? "AI extraction with rules fallback"
-            : "Rule-based extraction · AI offline"}
-        </small>
-        {party && (
-          <Form
-            kind="mail"
-            title={"Send to " + (party === "agent" ? "seller" : "agent")}
-            send={send}
-          >
-            <Field name="subject" label="Subject" />
-            <label className={css.wide}>
-              Message
-              <textarea name="body" rows={4} required maxLength={4000} />
-            </label>
-          </Form>
-        )}
-        <details>
-          <summary>AI prompt · {stateMeta[stage].label}</summary>
-          <p>{prompt(stage, party || "agent")}</p>
-        </details>
-      </section>
-      <section>
-        <div className={css.between}>
-          <h2>Correspondence ({messages.length})</h2>
-          <select
-            aria-label="Filter by stage"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          >
-            <option value="">All stages</option>
-            {Array.from(new Set(s.journey.timeline.map((e) => e.to))).map(
-              (st) => (
-                <option key={st} value={st}>
-                  {stateMeta[st].label}
-                </option>
-              ),
-            )}
-          </select>
-        </div>
-        {messages.map((m) => (
-          <article key={m.id}>
-            <small>
-              {m.from === "system" ? "Settled" : actorLabels[m.from]} →{" "}
-              {actorLabels[m.to]} · {stamp(m.at)} · {stateMeta[m.stage].label} ·{" "}
-              {m.delivery}
-            </small>
-            <h3>{m.subject}</h3>
-            <p style={{ whiteSpace: "pre-wrap" }}>{m.body}</p>
-            <details>
-              <summary>Extracted details · {m.facts.source}</summary>
-              <p>{m.facts.summary}</p>
-              {Object.entries(m.facts.fields).map(([k, v]) => (
-                <div key={k} className={css.line}>
-                  <b>{k}</b>
-                  {v}
-                </div>
-              ))}
-              {m.facts.next && <p>Next · {m.facts.next}</p>}
-              <small>{prompt(m.stage, m.from)}</small>
-            </details>
-          </article>
-        ))}
-        {!messages.length && <p>No correspondence in this view.</p>}
-      </section>
-    </>
-  );
-}
 export default function Dashboard({ start }: { start: string }) {
   const [d, set] = useState<Data>();
   const [selected, select] = useState("");
@@ -1112,11 +1007,11 @@ export default function Dashboard({ start }: { start: string }) {
           : { cache: "no-store" },
       );
       const data = await res.json();
-      if (call !== seq.current) return;
+      if (call !== seq.current) return false;
       if (!res.ok) throw Error(data.message || "Unable to load campaigns.");
       const updated: Data = data;
       const preview =
-        updated.demo && (view === "photography" || view === "negotiation");
+        updated.demo && ["photography", "negotiation", "bridge"].includes(view);
       const target = preview
         ? updated.scope
         : action?.kind === "start"
@@ -1128,7 +1023,7 @@ export default function Dashboard({ start }: { start: string }) {
       show(
         found
           ? preview
-            ? view === "negotiation"
+            ? view === "bridge" ? "Email" : view === "negotiation"
               ? "Campaign"
               : "Journey"
             : action?.kind === "start"
@@ -1138,10 +1033,16 @@ export default function Dashboard({ start }: { start: string }) {
             ? "Directory"
             : "Sales",
       );
-      if (!at) time(local(updated.asOf));
+      if (preview && found) {
+        // A demo clock has minute precision. Never prefill a time before the last event.
+        const ms = Math.max(Date.parse(updated.asOf), Date.parse(found.last));
+        time(local(new Date(Math.ceil(ms / 60000) * 60000).toISOString()));
+      } else if (!at) time(local(updated.asOf));
+      return true;
     } catch (e) {
       if (call === seq.current)
         fail(e instanceof Error ? e.message : "Please refresh.");
+      return false;
     } finally {
       if (call === seq.current) wait(false);
     }
@@ -1155,8 +1056,8 @@ export default function Dashboard({ start }: { start: string }) {
         <section>{error || "Opening dashboard…"}</section>
       </main>
     );
-  const send: Submit = (kind, v = {}) => {
-    void load(
+  const send = (kind: string, v: Values = {}) => {
+    return load(
       d.role,
       d.scope,
       { kind, ...v, id: selected, version: String(d.version), at },
@@ -1288,6 +1189,9 @@ export default function Dashboard({ start }: { start: string }) {
             )}
           </div>
           <div className={css.filters}>
+            {d.demo && !s && !owner && (
+              <button onClick={() => load("bridge")}>Try email bridge</button>
+            )}
             {s ? (
               <button onClick={() => go()}>← All sales</button>
             ) : d.role === "admin" ? (
@@ -1338,7 +1242,7 @@ export default function Dashboard({ start }: { start: string }) {
         )}
         <div
           key={
-            (selected || panel === "Directory" ? d.version : "overview") +
+            (panel === "Email" ? "mailbox" : selected || panel === "Directory" ? d.version : "overview") +
             "-" +
             d.role +
             "-" +
@@ -1349,7 +1253,7 @@ export default function Dashboard({ start }: { start: string }) {
         >
           {s ? (
             panel === "Email" ? (
-              <Inbox {...args} s={s} />
+              <Inbox {...args} s={s} changeRole={changeRole} />
             ) : panel === "Campaign" ? (
               <CampaignTab {...args} s={s} />
             ) : panel === "History" ? (
@@ -1373,7 +1277,7 @@ export default function Dashboard({ start }: { start: string }) {
                 </section>
               </>
             ) : (
-              <Workflow {...args} s={s} />
+              <Workflow {...args} s={s} openEmail={() => go(s.id, "Email")} />
             )
           ) : owner ? (
             <Earnings d={d} />

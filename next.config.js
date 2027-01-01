@@ -20,6 +20,19 @@ const nextConfig = {
     }))
   },
   experimental: {
+    // The Next 14.0 Vercel tracer recurses through the semver Range /
+    // Comparator cycle when it skips sharp for the built-in image optimizer.
+    // Trace the review image runtime explicitly, including the native binaries.
+    outputFileTracingIgnores: ["**/node_modules/semver/classes/comparator.js"],
+    outputFileTracingIncludes: {
+      "/api/campaigns": [
+        "./node_modules/sharp/lib/**/*",
+        "./node_modules/sharp/package.json",
+        "./node_modules/@img/**/*",
+        "./node_modules/detect-libc/**/*",
+        "./node_modules/semver/**/*",
+      ],
+    },
     serverComponentsExternalPackages: ["@vercel/blob", "sharp"],
   },
 }

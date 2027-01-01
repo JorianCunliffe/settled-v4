@@ -130,9 +130,11 @@ assert(
     assert.equal(file.origin, origin);
     assert.equal(file.pathname, "/api/campaigns/files");
     assert.equal(file.searchParams.get("sale"), fixtureId);
-    const download = await p.request.get(file.href, { maxRedirects: 0 });
-    assert(download.ok(), "Unable to retrieve synthetic attachment");
-    assert((await download.body()).equals(png), "Attachment differs from input");
+    // Exercise the same browser and secure cookie as the person using the link.
+    const [download] = await Promise.all([p.waitForEvent("download"), link.click()]);
+    assert.equal(await download.failure(), null);
+    assert.equal(download.suggestedFilename(), "sample.png");
+    assert(fs.readFileSync(await download.path()).equals(png), "Attachment differs from input");
     const approved = await run("Approve these photos");
     assert.equal(approved.bridge.photo.step, "done");
     assert.equal(approved.mail.length, 5);
@@ -158,7 +160,11 @@ assert(
       assert(fresh.demo && !fresh.relay && !fresh.ai);
       const freshSale = fresh.sales.find((s) => s.bridgeExample);
       assert(freshSale && freshSale.id !== fixtureId && freshSale.mail.length === 0);
-      assert.equal((await p.request.get(file.href, { maxRedirects: 0 })).status(), 404);
+      const status = await p.evaluate(
+        async (url) => (await fetch(url, { redirect: "error", cache: "no-store" })).status,
+        file.href,
+      );
+      assert.equal(status, 404);
       console.log("Fresh demo could not retrieve the previous session’s private file.");
     }
     assert.deepEqual(errors, []);

@@ -1,3 +1,8 @@
+import { sendResend } from "../../../gateway/resend.mjs";
+import { usesResend, liveDomain, pilotSale } from "./mail-settings";
+import { resendToken } from "./resend-oauth";
+import { signingSecret, mailHost } from "./resend-setup";
+import { verifyResend, resendEvent } from "./resend-events";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { campaignTx, LIVE, readUploads, type Upload } from "./storage";
 import {
@@ -18,18 +23,23 @@ import {
 } from "./identity";
 import { prompt, validateAI } from "./extract";
 import { newText } from "./bridge";
-import type { Campaign, Mail, Party } from "./model";
+import type { Book, Campaign, Mail, Party } from "./model";
 import { getJourneyPersistenceMode } from "../seller-journey-db";
 
 const env = process.env;
 export const relayEnabled = () =>
   !!(
-    env.CAMPAIGN_MAIL_URL?.startsWith("https://") &&
-    env.CAMPAIGN_MAIL_TOKEN &&
-    env.CAMPAIGN_MAIL_TOKEN.length >= 32 &&
-    env.CAMPAIGN_INBOUND_SECRET &&
-    env.CAMPAIGN_INBOUND_SECRET.length >= 32 &&
-    env.CAMPAIGN_MAIL_DOMAIN &&
+    (usesResend()
+      ? env.VERCEL_ENV === "production" &&
+        env.SETTLED_MAIL_SECRET &&
+        env.SETTLED_MAIL_SECRET.length >= 32 &&
+        env.CAMPAIGN_RELAY_SALES?.trim()
+      : env.CAMPAIGN_MAIL_URL?.startsWith("https://") &&
+        env.CAMPAIGN_MAIL_TOKEN &&
+        env.CAMPAIGN_MAIL_TOKEN.length >= 32 &&
+        env.CAMPAIGN_INBOUND_SECRET &&
+        env.CAMPAIGN_INBOUND_SECRET.length >= 32 &&
+        env.CAMPAIGN_MAIL_DOMAIN) &&
     env.CRON_SECRET &&
     env.CRON_SECRET.length >= 24 &&
     env.AUTH_SECRET &&
@@ -43,6 +53,17 @@ export const aiEnabled = () =>
     env.CAMPAIGN_AI_TOKEN
   );
 async function send(payload: unknown, id: string, ai = false, timeout = 13000) {
+  if (!ai && usesResend()) {
+    check(
+      await signingSecret(),
+      "Connect a verified Resend webhook first.",
+      503,
+    );
+    return sendResend(payload, {
+      domain: mailHost,
+      apiKey: await resendToken(),
+    });
+  }
   const url = ai ? env.CAMPAIGN_AI_URL : env.CAMPAIGN_MAIL_URL;
   const secret = ai ? env.CAMPAIGN_AI_TOKEN : env.CAMPAIGN_MAIL_TOKEN;
   const res = await fetch(url!, {
@@ -130,6 +151,7 @@ export async function dispatch(limit: number) {
         const c = s.relayAuth?.[party];
         if (
           c &&
+          pilotSale(s.id) &&
           !c.verifiedAt &&
           !c.sent &&
           c.issued + ttl > now &&
@@ -161,6 +183,19 @@ export async function dispatch(limit: number) {
           ) {
             m.delivery = "Cancelled";
             continue;
+          }
+          if (usesResend()) {
+            // Resend remembers idempotency keys for 24 hours. Stop early if
+            // the queue was paused while acceptance was uncertain.
+            if (
+              (m.transport.firstAttempt &&
+                now - m.transport.firstAttempt >= 23 * 3600000) ||
+              (!m.transport.firstAttempt && m.attempts)
+            ) {
+              m.delivery = "Failed";
+              continue;
+            }
+            m.transport.firstAttempt ??= now;
           }
           m.transport.leaseUntil = lease;
           m.attempts = (m.attempts || 0) + 1;
@@ -199,7 +234,7 @@ async function runJob(job: Job) {
     const work = await campaignTx(LIVE, async (w, blobs) => {
       const b = w.campaigns,
         s = b?.sales.find((x) => x.id === sale);
-      if (!s || !b || !relayEnabled()) return;
+      if (!s || !b || !relayEnabled() || !pilotSale(s.id)) return;
       if (party) {
         const c = s.relayAuth?.[party];
         if (
@@ -212,7 +247,7 @@ async function runJob(job: Job) {
           s.sold?.closed
         )
           return;
-        const from = "campaign@" + env.CAMPAIGN_MAIL_DOMAIN;
+        const from = "campaign@" + liveDomain();
         return {
           payload: {
             messageId: id,
@@ -275,8 +310,9 @@ async function runJob(job: Job) {
           ? "Settled"
           : (name || m.from).replace(/[\x00-\x1f\x7f]/g, " ").slice(0, 100) +
             " via Settled";
+      const privateImages = usesResend() && !!m.files?.length;
       const files = await Promise.all(
-        (m.files || []).map(async (f) => ({
+        (privateImages ? [] : m.files || []).map(async (f) => ({
           name: f.name,
           type: f.type,
           data: await blobs.get(s, f),
@@ -285,16 +321,16 @@ async function runJob(job: Job) {
       return {
         payload: {
           messageId: id,
-          from:
-            m.from === "system"
-              ? "campaign@" + env.CAMPAIGN_MAIL_DOMAIN
-              : replyTo,
+          from: m.from === "system" ? "campaign@" + liveDomain() : replyTo,
           displayName,
           replyTo,
           subject: m.subject,
           to: endpoint(b, s, m.to),
           text:
             m.body +
+            (privateImages
+              ? "\n\nPhotos are available in the private property mailbox. Sign in to Settled to review them at https://www.settled360.com/dashboard"
+              : "") +
             "\n\n-- \nSettled records this exchange for your sale. Manage email forwarding in the property mailbox.",
           ...threadHeaders(s, m),
           files,
@@ -358,7 +394,7 @@ async function runJob(job: Job) {
   });
 }
 async function signedRequest(req: Request) {
-  check(relayEnabled(), "Relay disabled.", 503);
+  check(!usesResend() && relayEnabled(), "Relay disabled.", 503);
   const stamp = req.headers.get("x-settled-timestamp") || "",
     sig = req.headers.get("x-settled-signature") || "";
   check(
@@ -389,7 +425,19 @@ async function signedRequest(req: Request) {
   return d;
 }
 export async function inbound(req: Request) {
-  const d = await signedRequest(req);
+  return saveInbound(await signedRequest(req));
+}
+// Check the signed envelope before fetching any body. Repeat the check under
+// the write lock because the appointment or consent can change during I/O.
+function inboundParties(b: Book | undefined, to: string, from: string) {
+  const matched = b?.sales.filter((s) => Object.values(s.aliases).includes(to));
+  const s = matched?.length === 1 ? matched[0] : undefined;
+  check(b && s && active(b, s), "Inactive mailbox.", 403);
+  const sender: Party = to === s.aliases.agent ? "seller" : "agent";
+  check(endpoint(b, s, sender) === from, "Sender mismatch.", 403);
+  return { s, sender };
+}
+async function saveInbound(d: Awaited<ReturnType<typeof signedRequest>>) {
   const { subject, text, messageId, inReplyTo, eventId } = d;
   check(
     d.authenticated === true &&
@@ -423,13 +471,8 @@ export async function inbound(req: Request) {
     uploads = readUploads(d.files);
   const result = await campaignTx(LIVE, async (w, files) => {
     const b = w.campaigns;
-    const matched = b?.sales.filter((s) =>
-      Object.values(s.aliases).includes(to),
-    );
-    const s = matched?.length === 1 ? matched[0] : undefined;
-    check(b && s && active(b, s), "Inactive mailbox.", 403);
-    const sender = to === s.aliases.agent ? "seller" : "agent";
-    check(endpoint(b, s, sender) === from, "Sender mismatch.", 403);
+    const { s, sender } = inboundParties(b, to, from);
+    check(b, "Inactive mailbox.", 403);
     const known = new Set([...references, inReplyTo].filter(Boolean));
     for (const other of b.sales) {
       for (const item of other.mail) {
@@ -469,7 +512,7 @@ export async function inbound(req: Request) {
     const at = new Date().toISOString();
     tick(s, at, true);
     const mode =
-      (inReplyTo || references.length) && !parent
+      d.withheld || ((inReplyTo || references.length) && !parent)
         ? undefined
         : automationMode(s);
     const m = communicate(
@@ -482,6 +525,7 @@ export async function inbound(req: Request) {
       messageId,
       { parentId: parent?.id, files: uploads.map((u) => u.file), mode },
     );
+    if (d.withheld && m.transport) m.transport.analyse = false;
     Object.assign(m.transport!, {
       inbound: eventId,
       originalKey:
@@ -505,7 +549,9 @@ const deliveryStates: Record<string, Mail["delivery"]> = {
   failed: "Failed",
 };
 export async function delivery(req: Request) {
-  const d = await signedRequest(req);
+  return saveDelivery(await signedRequest(req));
+}
+async function saveDelivery(d: Awaited<ReturnType<typeof signedRequest>>) {
   check(
     typeof d.providerId === "string" &&
       d.providerId &&
@@ -542,7 +588,51 @@ export async function delivery(req: Request) {
       }
       return { received: true };
     }
-    // Delivery can beat the synchronous SES response. Let the queue retry.
+    // Delivery can precede the provider response. Let the queue retry.
     check(false, "Awaiting provider receipt.", 409);
   });
+}
+
+// Resend delivers directly to a Settled Vercel function. Raw signed events
+// never go to the client, another application, the AI service or the logs.
+export async function handleResend(req: Request) {
+  const enabled = usesResend() && relayEnabled();
+  // Resend can publish team events immediately after connection. Acknowledge
+  // signed notifications while paused without retrieving any email or token.
+  check(
+    enabled ||
+      (env.VERCEL_ENV === "production" &&
+        env.SETTLED_MAIL_SECRET &&
+        req.headers.has("svix-id")),
+    "Relay disabled.",
+    503,
+  );
+  check(
+    req.headers.has("svix-id") && req.headers.has("svix-signature"),
+    "Signature required.",
+    401,
+  );
+  const raw = await req.text();
+  check(Buffer.byteLength(raw) <= 512 * 1024, "Event too large.", 413);
+  const secret = await signingSecret();
+  check(
+    secret && verifyResend(raw, req.headers, secret),
+    "Invalid Resend signature.",
+    401,
+  );
+  if (!enabled) return { ignored: true };
+  const event = await resendEvent(raw, req.headers, {
+    domain: mailHost,
+    secret,
+    apiKey: async (to, from) => {
+      await campaignTx(LIVE, (w) => {
+        inboundParties(w.campaigns, to, from);
+      });
+      return resendToken();
+    },
+  });
+  if (!event) return { ignored: true };
+  return event.kind === "delivery"
+    ? saveDelivery(event.payload)
+    : saveInbound(event.payload);
 }

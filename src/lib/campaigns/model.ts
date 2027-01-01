@@ -56,6 +56,7 @@ export type Mail = {
     providerId?: string;
     originalKey?: string;
     leaseUntil?: number;
+    firstAttempt?: number;
     retryAt?: number;
     receipt?: string;
     statusAt?: string;
@@ -129,6 +130,7 @@ export type Campaign = {
   relayConsent?: Partial<Record<Party, boolean>>;
   relayVerified?: Partial<Record<Party, boolean>>;
   relayDisabled?: boolean;
+  mailPilot?: boolean;
   relayAuth?: Partial<
     Record<
       Party,
@@ -453,6 +455,7 @@ export type Dashboard = {
   summary: Summary;
   partners: (Group & { summary: Summary })[];
   relay: boolean;
+  textOnly?: boolean;
   ai: boolean;
   snapshot?: string;
   canFreeze?: boolean;

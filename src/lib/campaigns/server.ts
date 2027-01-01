@@ -1,3 +1,4 @@
+import { usesResend, liveDomain } from "./mail-settings";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { hash, transaction } from "../integrations/state";
 import {
@@ -44,7 +45,7 @@ function getExample() {
   }));
 }
 const env = process.env;
-const mailDomain = env.CAMPAIGN_MAIL_DOMAIN || "mail.settled360.com";
+const mailDomain = liveDomain() || "mail.settled360.com";
 export function guard(req: Request, key?: string) {
   const token = req.headers.get("authorization") || "";
   check(
@@ -115,7 +116,7 @@ export async function dashboard(req: Request, write: boolean) {
   const inputData = write ? await input(req) : null;
   const relay = !demo && relayEnabled();
   const ai = relay && aiEnabled();
-  const uploads = readUploads(
+  let uploads = readUploads(
     inputData?.kind === "mail" ? inputData.files : undefined,
   );
   let verificationError = "";
@@ -156,7 +157,10 @@ export async function dashboard(req: Request, write: boolean) {
         403,
       );
     });
-    await scanUploads(uploads);
+    if (usesResend()) {
+      const { reviewImages } = await import("./review-images");
+      uploads = await reviewImages(uploads);
+    } else await scanUploads(uploads);
   }
   const result = await campaignTx(key, async (w, files) => {
     if (initial && !w.campaigns?.version)
@@ -218,6 +222,7 @@ export async function dashboard(req: Request, write: boolean) {
     }
     return {
       ...view(b, actor, relay, ai),
+      textOnly: !demo && usesResend(),
       portalNotes: inbox,
       canFreeze: demo && !exampleId,
     };

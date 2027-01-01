@@ -20,7 +20,7 @@ const nextConfig = {
     }))
   },
   experimental: {
-    serverComponentsExternalPackages: ["@vercel/blob"],
+    serverComponentsExternalPackages: ["@vercel/blob", "sharp"],
   },
 }
 

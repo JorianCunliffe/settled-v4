@@ -1,3 +1,4 @@
+import { usesResend } from "./mail-settings";
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { hash, transaction, type Workspace } from "../integrations/state";
@@ -138,7 +139,9 @@ export function campaignTx<T>(
     if (
       !c ||
       owner !== LIVE ||
-      (!w.campaignIndex && !process.env.CAMPAIGN_MAIL_URL)
+      (!w.campaignIndex &&
+        !process.env.CAMPAIGN_MAIL_URL &&
+        !(usesResend() && process.env.CAMPAIGN_RELAY_SALES))
     )
       return fn(w, files);
     await c.query(

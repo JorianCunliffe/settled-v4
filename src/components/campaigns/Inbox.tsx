@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { actorLabels, stateMeta } from "@/lib/seller-journey";
 import {
   roles,
@@ -25,6 +26,8 @@ const parties: Party[] = ["seller", "agent"];
 const steps = ["options", "choice", "booking", "delivery", "approval", "done"];
 const stepNames = ["Options", "Choice", "Booking", "Photos", "Review"];
 const maxBytes = 2 * 1024 * 1024;
+const imageTypes = ["image/jpeg", "image/png"];
+const attachmentTypes = ["application/pdf", ...imageTypes];
 const size = (bytes: number) =>
   bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB" : Math.ceil(bytes / 1024) + " KB";
 
@@ -42,17 +45,46 @@ function encode(file: File) {
   });
 }
 
-function Attachments({ sale, files }: { sale: string; files: Mail["files"] }) {
+function Attachments({
+  sale,
+  files,
+  reviewCopies,
+}: {
+  sale: string;
+  files: Mail["files"];
+  reviewCopies: boolean;
+}) {
+  const [show, setShow] = useState(false);
   if (!files?.length) return null;
+  const url = (file: string) => "/api/campaigns/files?" + new URLSearchParams({ sale, file });
+  const photos = reviewCopies ? files.filter((file) => file.type === "image/jpeg") : [];
   return (
     <div className={styles.actions}>
-      {files.map((file) => (
-        <a
-          key={file.id}
-          className={styles.file}
-          href={"/api/campaigns/files?" + new URLSearchParams({ sale, file: file.id })}
-          download={file.name}
+      {photos.length > 0 && (
+        <button
+          type="button"
+          className={css.secondary}
+          aria-expanded={show}
+          onClick={() => setShow(!show)}
         >
+          {show ? "Hide" : "View"} private photos ({photos.length})
+        </button>
+      )}
+      {/* Keep these requests in the signed-in browser and out of the image optimiser cache. */}
+      {show &&
+        photos.map((file) => (
+          <Image
+            key={file.id}
+            unoptimized
+            src={url(file.id)}
+            alt={"Review copy of " + file.name}
+            width={960}
+            height={640}
+            style={{ width: "100%", height: "auto", borderRadius: 9 }}
+          />
+        ))}
+      {files.map((file) => (
+        <a key={file.id} className={styles.file} href={url(file.id)} download={file.name}>
           ↓ {file.name} ({size(file.size)}){file.inline && " · Embedded in email"}
         </a>
       ))}
@@ -71,7 +103,8 @@ function Addresses({
   active: boolean;
 }) {
   const [code, setCode] = useState("");
-  const canVerify = !d.demo && d.relay && !!s.journey.appointedAgentId && !s.sold?.closed;
+  const canVerify =
+    !d.demo && d.relay && s.mailPilot && !!s.journey.appointedAgentId && !s.sold?.closed;
   const pending = party && s.relayConsent?.[party] && !s.relayVerified?.[party];
   return (
     <details open={Boolean(canVerify && !active)} className={styles.addresses}>
@@ -104,14 +137,18 @@ function Addresses({
         <p>
           Send to the other person’s Settled address from your verified inbox. Reply normally to
           continue this conversation.
+          {d.textOnly &&
+            " Email attachments are withheld. Share photos here in Settled for review."}
         </p>
       )}
       {canVerify && party && !s.relayVerified?.[party] && (
         <>
           <p>
-            Settled stores messages and attachments for this sale. The seller, agent and authorised
-            staff can review them. Settled analyses the conversation to update tasks and may use AI.
-            You can stop forwarding here.
+            {d.textOnly
+              ? "Settled stores plain text and private copies of photos you upload here for this sale. Attachments sent by email stay in Resend and are withheld."
+              : "Settled stores messages and attachments for this sale."}{" "}
+            The seller, agent and authorised staff can review these records. Settled analyses the
+            conversation to update tasks and may use AI. You can stop forwarding here.
           </p>
           <button
             type="button"
@@ -188,6 +225,9 @@ export function Inbox({ d, s, send, changeRole }: Props) {
     s.journey.appointedAgentId &&
     !s.sold?.closed,
   );
+  const reviewCopies = !!d.textOnly && !d.demo;
+  const allowedTypes = reviewCopies ? imageTypes : attachmentTypes;
+  const canUpload = !!party && (d.demo || active);
   const messages = s.mail.filter((m) => !filter || m.stage === filter).reverse();
   const byId = new Map(s.mail.map((m) => [m.id, m]));
   const reply = byId.get(parent);
@@ -253,15 +293,19 @@ export function Inbox({ d, s, send, changeRole }: Props) {
     setProblem("");
     setNotice("");
     if (!body.trim() || !subject.trim()) return setProblem("Enter a subject and message.");
+    if (files.length && !canUpload)
+      return setProblem("Remove the files or verify both inboxes before sharing.");
     if (files.length > 8) return setProblem("Attach up to eight files.");
-    if (
-      files.some(
-        (file) => !["image/jpeg", "image/png", "application/pdf"].includes(file.type) || !file.size,
-      )
-    )
-      return setProblem("Choose a non-empty PDF, JPG or PNG.");
+    if (files.some((file) => !allowedTypes.includes(file.type) || !file.size))
+      return setProblem(
+        reviewCopies ? "Choose a non-empty JPG or PNG." : "Choose a non-empty PDF, JPG or PNG.",
+      );
     if (files.reduce((n, f) => n + f.size, 0) > maxBytes)
-      return setProblem("Keep attachments under 2 MB in total.");
+      return setProblem(
+        reviewCopies
+          ? "Use up to 2 MiB of photos in total."
+          : "Keep attachments under 2 MB in total.",
+      );
     setSending(true);
     try {
       const values: Record<string, string> = { subject, body };
@@ -275,9 +319,11 @@ export function Inbox({ d, s, send, changeRole }: Props) {
         setFilter("");
         if (picker.current) picker.current.value = "";
         setNotice(
-          active
-            ? "Message saved. Check the delivery status below."
-            : "Message saved in this property mailbox.",
+          reviewCopies && files.length
+            ? "Review copies saved in Settled. Check the email notice’s delivery status below."
+            : active
+              ? "Message saved. Check the delivery status below."
+              : "Message saved in this property mailbox.",
         );
       }
     } catch {
@@ -387,19 +433,29 @@ export function Inbox({ d, s, send, changeRole }: Props) {
                     onChange={(e) => setBody(e.target.value)}
                   />
                 </label>
-                {d.demo || active ? (
+                {canUpload ? (
                   <label>
-                    Attach PDF, JPG or PNG (2 MB total)
+                    {reviewCopies
+                      ? "Share up to 8 review photos (JPG or PNG, 2 MiB total)"
+                      : "Attach PDF, JPG or PNG (2 MB total)"}
                     <input
                       type="file"
                       ref={picker}
                       multiple
-                      accept="application/pdf,image/jpeg,image/png"
+                      accept={allowedTypes.join(",")}
+                      aria-describedby={reviewCopies ? "review-copy-help" : undefined}
                       onChange={(e) => setFiles(Array.from(e.target.files || []))}
                     />
                   </label>
                 ) : (
                   <small>File sharing becomes available when both inboxes are verified.</small>
+                )}
+                {reviewCopies && canUpload && (
+                  <small id="review-copy-help">
+                    Settled saves private JPEG copies without metadata. Keep your originals. The
+                    email contains your message and a notice to view photos in Settled. Attachments
+                    sent by email are withheld.
+                  </small>
                 )}
                 {files.length > 0 && (
                   <div className={styles.actions}>
@@ -423,7 +479,13 @@ export function Inbox({ d, s, send, changeRole }: Props) {
                   <button className={css.primary} disabled={sending}>
                     {title}
                   </button>
-                  <small>{active ? "Also forwarded by email" : "In Settled only"}</small>
+                  <small>
+                    {active
+                      ? reviewCopies
+                        ? "Email forwards text only"
+                        : "Also forwarded by email"
+                      : "In Settled only"}
+                  </small>
                 </div>
                 {problem && (
                   <p role="alert" className={css.warn}>
@@ -479,7 +541,7 @@ export function Inbox({ d, s, send, changeRole }: Props) {
                   )}
                   <h3>{m.subject}</h3>
                   <p className={styles.body}>{m.body}</p>
-                  <Attachments sale={s.id} files={m.files} />
+                  <Attachments sale={s.id} files={m.files} reviewCopies={reviewCopies} />
                   <div className={styles.actions}>
                     {party && !s.sold?.closed && m.from !== "system" && (
                       <button type="button" className={css.secondary} onClick={() => draft(m.id)}>
@@ -567,6 +629,24 @@ export function Inbox({ d, s, send, changeRole }: Props) {
                       </button>
                     </div>
                   )}
+                  {reviewCopies &&
+                    canUpload &&
+                    party === "agent" &&
+                    step === "delivery" &&
+                    !photo.hold && (
+                      <div className={styles.guide}>
+                        <small>
+                          Upload the complete set here so the seller can review it in Settled.
+                        </small>
+                        <button
+                          type="button"
+                          className={css.secondary}
+                          onClick={() => draft(photo.sourceId, "Here are the photos for review.")}
+                        >
+                          Draft photo delivery
+                        </button>
+                      </div>
+                    )}
                   {step === "done" && (
                     <p>Complete the separate marketing copy approval in Journey.</p>
                   )}
@@ -723,10 +803,14 @@ export function Inbox({ d, s, send, changeRole }: Props) {
                   {event.quote && <p className={styles.quote}>{event.quote}</p>}
                   <Attachments
                     sale={s.id}
-                    files={byId.get(event.mailId)?.files?.filter(
-                      (file) => !event.actions?.some((a) => a.action === "approve") ||
-                        photo?.files?.includes(file.id),
-                    )}
+                    reviewCopies={reviewCopies}
+                    files={byId
+                      .get(event.mailId)
+                      ?.files?.filter(
+                        (file) =>
+                          !event.actions?.some((a) => a.action === "approve") ||
+                          photo?.files?.includes(file.id),
+                      )}
                   />
                   <button
                     type="button"

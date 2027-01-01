@@ -1,3 +1,4 @@
+import { usesResend, liveDomain, pilotSale } from "./mail-settings";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Campaign, Party, Book } from "./model";
 import { check, type Actor, type Input } from "./engine";
@@ -33,7 +34,7 @@ function binding(b: Book, s: Campaign, p: Party) {
     p,
     endpoint(b, s, p),
     s.aliases[p],
-    "notice-1",
+    usesResend() ? "notice-resend-review-2" : "notice-1",
   ]);
 }
 export function validIdentity(b: Book, s: Campaign, p: Party) {
@@ -43,6 +44,7 @@ export function validIdentity(b: Book, s: Campaign, p: Party) {
 export function active(b: Book, s: Campaign) {
   return (
     eligible(s) &&
+    pilotSale(s.id) &&
     !s.relayDisabled &&
     !!s.contactApproved &&
     parties.every(
@@ -50,7 +52,7 @@ export function active(b: Book, s: Campaign) {
         s.relayVerified?.[p] &&
         s.relayAuth?.[p]?.verifiedAt &&
         validIdentity(b, s, p) &&
-        s.aliases[p].split("@")[1] === process.env.CAMPAIGN_MAIL_DOMAIN,
+        s.aliases[p].split("@")[1] === liveDomain(),
     )
   );
 }
@@ -68,7 +70,12 @@ export function revoke(s: Campaign) {
 }
 export const ttl = 10 * 60_000;
 export function codeFor(nonce: string) {
-  const n = createHmac("sha256", process.env.CAMPAIGN_INBOUND_SECRET!)
+  const n = createHmac(
+    "sha256",
+    usesResend()
+      ? process.env.SETTLED_MAIL_SECRET!
+      : process.env.CAMPAIGN_INBOUND_SECRET!,
+  )
     .update("inbox-verification:" + nonce)
     .digest()
     .readUInt32BE(0);
@@ -105,6 +112,7 @@ export function identityChange(
   check(
     relay &&
       eligible(s) &&
+      pilotSale(s.id) &&
       to &&
       to !== endpoint(b, s, party === "seller" ? "agent" : "seller") &&
       !to.endsWith("@" + domain),

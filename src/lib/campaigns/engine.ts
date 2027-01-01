@@ -5,6 +5,7 @@ import {
   reviewBridge,
   resetBridge,
 } from "./bridge";
+import { pilotSale } from "./mail-settings";
 import { active, aliases, identityChange, revoke, parties } from "./identity";
 import type { MailFile } from "./model";
 import { randomUUID as uid } from "node:crypto";
@@ -129,7 +130,9 @@ function post(
     stage,
     facts: extract(stage, newText(body)),
     delivery:
-      !s.direct && relay && s.contactApproved ? "Queued" : "Delivered in app",
+      !s.direct && relay && pilotSale(s.id) && s.contactApproved
+        ? "Queued"
+        : "Delivered in app",
     ...(remoteId ? { remoteId } : {}),
   };
   if (message.delivery === "Queued")
@@ -444,6 +447,7 @@ export function view(
           b,
           b.sales.find((x) => x.id === s.id)!,
         ),
+      mailPilot: relay && pilotSale(s.id),
       relayAuth: undefined,
       coordinatorId: a.role === "admin" ? s.coordinatorId : undefined,
       prepMandate: s.prepMandate
@@ -1002,6 +1006,7 @@ export function automationMode(s: Campaign) {
   );
   if (
     !s.contactApproved ||
+    !pilotSale(s.id) ||
     s.relayDisabled ||
     process.env.CAMPAIGN_BRIDGE_MODE === "off"
   )

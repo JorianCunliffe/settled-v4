@@ -1189,6 +1189,9 @@ export default function Dashboard({ start, saleId = "" }: { start: string; saleI
             )}
           </div>
           <div className={css.filters}>
+            {!d.demo && d.role === "admin" && !s && (
+              <Link className={css.secondary} href="/mail-setup">Set up email</Link>
+            )}
             {d.demo && !s && !owner && (
               <button onClick={() => load("bridge")}>Try email bridge</button>
             )}

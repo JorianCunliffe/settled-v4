@@ -1,6 +1,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Campaign, Party, Book } from "./model";
 import { check, type Actor, type Input } from "./engine";
+import { resetBridge } from "./bridge";
 
 export const parties: Party[] = ["seller", "agent"];
 export function aliases(domain: string) {
@@ -60,6 +61,7 @@ export function revoke(s: Campaign) {
   delete s.relayVerified;
   delete s.relayConsent;
   delete s.prepMandate;
+  resetBridge(s);
   for (const m of s.mail)
     if (m.delivery === "Queued" || m.delivery === "Retry")
       m.delivery = "Cancelled";
@@ -110,22 +112,23 @@ export function identityChange(
     409,
   );
   if (p.kind === "requestVerification") {
-    const prev = s.relayAuth?.[party];
-    const recent = b.sales.flatMap((t) =>
-      parties
-        .map((k) => t.relayAuth?.[k])
-        .filter(
-          (x) =>
-            x &&
-            x.issued > Date.now() - 60000 &&
-            x.binding.includes(JSON.stringify(to)),
-        ),
+    // Keep throttling across revocation and alias rotation.
+    const recentCodes = (b.relayRequests || []).filter(
+      (x) => x.at > Date.now() - 3600000,
+    );
+    const forRecipient = recentCodes.filter(
+      (x) => x.recipient === to || x.user === a.id,
     );
     check(
-      !recent.length && (!prev || Date.now() - prev.issued > 60000),
-      "Please wait one minute before requesting another code.",
+      forRecipient.length < 6 &&
+        !forRecipient.some((x) => x.at > Date.now() - 60000),
+      "Wait before asking for another code.",
       429,
     );
+    b.relayRequests = [
+      ...recentCodes,
+      { at: Date.now(), recipient: to, user: a.id },
+    ];
     check(
       !s.relayVerified?.[party] || !validIdentity(b, s, party),
       "This inbox is already verified.",

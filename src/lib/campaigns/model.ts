@@ -184,6 +184,7 @@ export type ReviewNote = {
   text: string;
 };
 export type Book = {
+  relayRequests?: { at: number; recipient: string; user: string }[];
   sellerFeedback?: Record<string, SellerFeedback>;
   reviews?: ReviewNote[];
   version: number;

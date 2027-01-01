@@ -516,7 +516,12 @@ function evaluate(s: Campaign, m: Mail, b: BridgeState) {
   if (prep && p && connected && m.from === "seller" && !p.hold) {
     const selected = preference(p, body);
     if (p.step === "choice") {
-      if (selected && !conditional.test(subject) && m.parentId === p.requestId && !m.files?.length) {
+      if (
+        selected &&
+        !conditional.test(subject) &&
+        m.parentId === p.requestId &&
+        !m.files?.length
+      ) {
         finishActions(b, "resolved");
         choose(p, selected, m.id);
         record(
@@ -568,7 +573,11 @@ function evaluate(s: Campaign, m: Mail, b: BridgeState) {
   }
   if (prep && p && connected && m.from === "agent" && p.selected && !p.hold) {
     const option = p.options.find((o) => o.id === p.selected)!;
-    if (p.step === "booking" && !conditional.test(subject) && booking(body, option.name, m.at)) {
+    if (
+      p.step === "booking" &&
+      !conditional.test(subject) &&
+      booking(body, option.name, m.at)
+    ) {
       finishActions(b, "resolved");
       p.step = "delivery";
       p.booking = body;

@@ -78,7 +78,13 @@ function privateFiles(
         "Mailbox attachment limit reached.",
         413,
       );
-      if (c) await ensureFiles(c);
+      if (c) {
+        await ensureFiles(c);
+        if (owner !== LIVE)
+          await c.query(
+            "DELETE FROM campaign_bridge_files WHERE expires_at IS NOT NULL AND expires_at <= now()",
+          );
+      }
       for (const { file, data } of files) {
         if (c)
           await c.query(

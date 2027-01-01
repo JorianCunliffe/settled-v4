@@ -14,7 +14,8 @@
   .addresses summary {
     font-size: 14px;
   }
-  .addresses a, button.link {
+  .addresses a,
+  button.link {
     color: #395838;
     text-decoration: underline;
     text-underline-offset: 3px;
@@ -28,6 +29,7 @@
     font-size: 13px;
   }
   .progress {
+    scroll-margin-top: 14px;
     background: #edf3e5;
     h2 {
       font-size: clamp(22px, 2vw, 30px);
@@ -93,7 +95,9 @@
       }
     }
   }
-  .guide, .reference, p.quote {
+  .guide,
+  .reference,
+  p.quote {
     margin-top: 15px;
     background: #fffefa;
     padding: 14px;
@@ -102,11 +106,18 @@
     gap: 9px;
     justify-items: start;
     min-width: 0;
-    > * { max-width: 100%; }
-    p { margin: 0; }
-    .actions { margin: 0; }
+    > * {
+      max-width: 100%;
+    }
+    p {
+      margin: 0;
+    }
+    .actions {
+      margin: 0;
+    }
   }
-  .reference, p.quote {
+  .reference,
+  p.quote {
     background: #f3f5ed;
     border-left: 3px solid #8ba17c;
     border-radius: 0 10px 10px 0;
@@ -163,7 +174,9 @@
       top: 5px;
       border-radius: 50%;
     }
-    p { margin: 4px 0; }
+    p {
+      margin: 4px 0;
+    }
     &:last-child {
       border-color: transparent;
       padding-bottom: 0;
@@ -182,13 +195,31 @@
     color: #1e3225;
   }
   @media (max-width: 880px) {
-    .columns { display: flex; flex-direction: column; gap: 0; }
-    .panel { display: contents; }
-    .progress { order: 0; }
-    .review { order: 1; }
-    .compose { order: 2; }
-    .correspondence { order: 3; }
-    .activity { order: 4; }
-    .steps li { font-size: clamp(10px, 2.8vw, 12px); }
+    .columns {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+    .panel {
+      display: contents;
+    }
+    .progress {
+      order: 0;
+    }
+    .review {
+      order: 1;
+    }
+    .compose {
+      order: 2;
+    }
+    .correspondence {
+      order: 3;
+    }
+    .activity {
+      order: 4;
+    }
+    .steps li {
+      font-size: clamp(10px, 2.8vw, 12px);
+    }
   }
 }

@@ -976,7 +976,7 @@ function CampaignTab({ d, s, send }: Detail) {
     </>
   );
 }
-export default function Dashboard({ start }: { start: string }) {
+export default function Dashboard({ start, saleId = "" }: { start: string; saleId?:string }) {
   const [d, set] = useState<Data>();
   const [selected, select] = useState("");
   const [panel, show] = useState("Sales");
@@ -1048,8 +1048,8 @@ export default function Dashboard({ start }: { start: string }) {
     }
   }
   useEffect(() => {
-    void load(start);
-  }, [start]); // eslint-disable-line react-hooks/exhaustive-deps
+    void load(start,"",undefined,saleId,saleId?"Journey":"Sales");
+  }, [start,saleId]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!d)
     return (
       <main className={css.page}>

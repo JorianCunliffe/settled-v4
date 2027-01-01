@@ -9,7 +9,7 @@ export const metadata = {
 export default async function Page({
   searchParams,
 }: {
-  searchParams: { view?: string };
+  searchParams: { view?: string; sale?: string };
 }) {
   const token = cookies().get(sessionCookieName)?.value;
   const view = [
@@ -29,5 +29,5 @@ export default async function Page({
           "/dashboard" + (view === "admin" ? "" : "?view=" + view),
         ),
     );
-  return <Dashboard start={view} />;
+  return <Dashboard start={view} saleId={searchParams.sale || ""} />;
 }

@@ -234,6 +234,14 @@ async function runJob(job: Job) {
         m.transport.revision !== s.aliases[m.to]
       )
         return;
+      if (
+        m.transport.reminder &&
+        (automationMode(s) !== "auto" ||
+          !outstanding(s, new Date().toISOString()).some(
+            (x) => x.key === m.transport?.reminder,
+          ))
+      )
+        return;
       if (kind === "ai") {
         if (!aiEnabled() || m.transport.aiLease !== lease) return;
         const clean = { ...m, body: newText(m.body).slice(0, 16000) };
@@ -460,7 +468,10 @@ export async function inbound(req: Request) {
       : undefined;
     const at = new Date().toISOString();
     tick(s, at, true);
-    const mode = inReplyTo && !parent ? undefined : automationMode(s);
+    const mode =
+      (inReplyTo || references.length) && !parent
+        ? undefined
+        : automationMode(s);
     const m = communicate(
       s,
       at,

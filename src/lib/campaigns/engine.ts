@@ -445,6 +445,7 @@ export function view(
           b.sales.find((x) => x.id === s.id)!,
         ),
       relayAuth: undefined,
+      coordinatorId: a.role === "admin" ? s.coordinatorId : undefined,
       prepMandate: s.prepMandate
         ? { ...s.prepMandate, actorId: "" }
         : undefined,
@@ -749,7 +750,7 @@ export function mutate(
     );
   } else if (kind === "mail") {
     check(
-      !s.direct && (role === "seller" || role === "agent"),
+      !s.sold?.closed && !s.direct && (role === "seller" || role === "agent"),
       "Use a participant mailbox.",
       403,
     );
@@ -764,7 +765,11 @@ export function mutate(
       {
         parentId: str(p, "parentId", 120, true) || undefined,
         files,
-        mode: demo ? "auto" : automationMode(s),
+        mode: demo
+          ? "auto"
+          : relay && active(b, s)
+            ? automationMode(s)
+            : undefined,
       },
     );
   } else if (kind === "task") {

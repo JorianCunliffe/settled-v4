@@ -137,3 +137,5 @@ JWT_SECRET=replace-with-a-strong-secret
 4. Introduce portal syndication jobs for `live_on_portals`.
 5. Replace the demo shortlist with real agent-matching data.
 6. Add seller-created journey intake forms instead of seeding a single demo journey.
+
+See the [property email bridge](docs/EMAIL-BRIDGE.md) for the campaign inbox, private demo, tests and rollout.

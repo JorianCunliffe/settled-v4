@@ -1,3 +1,4 @@
+import { managedPortalResponse } from "@/lib/campaigns/portal";
 import { NextRequest, NextResponse } from "next/server";
 import { put } from "@vercel/blob";
 import { demoOwner, privateSale } from "@/lib/demo-sale";
@@ -42,6 +43,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const managed = await managedPortalResponse(request, typeof journeyId === "string" ? journeyId : undefined);
+    if (managed) return managed;
     const owner = await demoOwner();
     if (owner) {
       if (file.size > 512 * 1024 || !["application/pdf", "image/jpeg", "image/png"].includes(file.type)) {

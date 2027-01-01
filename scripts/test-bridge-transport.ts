@@ -10,6 +10,9 @@ import { mutate, view, remind } from "../src/lib/campaigns/engine";
 import { campaignTx, LIVE, readUploads } from "../src/lib/campaigns/storage";
 import { delivery, dispatch, inbound } from "../src/lib/campaigns/transport";
 import { active } from "../src/lib/campaigns/identity";
+import { managedPortalResponse } from "../src/lib/campaigns/portal";
+import { createSessionToken, sessionCookieName } from "../src/lib/session";
+import { NextRequest } from "next/server";
 import { transaction } from "../src/lib/integrations/state";
 
 async function test() {
@@ -129,6 +132,53 @@ async function test() {
   console.log(
     "PASS migration, two verification codes, private metadata, concurrent workers",
   );
+  // A stale /sell tab should read the campaign and cannot post to the old
+  // journey, feedback or public document paths, even when forwarding is paused.
+  const portal = async (role: Party, account: string) => {
+    const jwt = await createSessionToken({
+      id: account,
+      role,
+      name: "Test",
+      phone: "",
+      organisationId: null,
+      organisationName: null,
+      entitlement: "subscribed",
+    });
+    return new NextRequest(
+      "https://settled.example.invalid/api/seller-journey",
+      {
+        headers: { Cookie: sessionCookieName + "=" + jwt },
+      },
+    );
+  };
+  const sellerRequest = await portal("seller", sale.sellerId);
+  const agentRequest = await portal("agent", actor("agent").id);
+  const outsider = await portal("seller", randomUUID());
+  const read = await managedPortalResponse(sellerRequest, undefined, true);
+  assert.equal(read?.status, 200);
+  const snapshot = await read!.json();
+  assert.deepEqual(snapshot.journey, s.journey);
+  assert(!("mail" in snapshot));
+  assert.equal(
+    (await managedPortalResponse(agentRequest, id, true))?.status,
+    200,
+  );
+  assert.equal((await managedPortalResponse(outsider, id, true))?.status, 404);
+  assert.equal(
+    await managedPortalResponse(outsider, undefined, true),
+    undefined,
+  );
+  assert.equal((await managedPortalResponse(sellerRequest, id))?.status, 409);
+  assert.equal((await managedPortalResponse(agentRequest))?.status, 409);
+  process.env.CAMPAIGN_OWNERS = JSON.stringify({ [sale.sellerId]: "partner" });
+  assert.equal(
+    (await managedPortalResponse(sellerRequest, id, true))?.status,
+    404,
+  );
+  delete process.env.CAMPAIGN_OWNERS;
+  console.log(
+    "PASS canonical sale read, stale portal edits blocked, partner and outsider denied",
+  );
   const pack = {
     eventId: "evt1",
     from: original.agents[0].email,
@@ -205,6 +255,7 @@ async function test() {
   );
   assert.equal((await load()).contactApproved, false);
   await assert.rejects(inbound(route(pack)), /Inactive/);
+  assert.equal((await managedPortalResponse(sellerRequest))?.status, 409);
   console.log(
     "PASS private files, cross-sale denial, bounce and route revocation",
   );

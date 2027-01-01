@@ -5,8 +5,7 @@ import {
   sessionCookieName,
   verifySessionToken,
 } from "@/lib/session";
-import { campaignTx, LIVE } from "@/lib/campaigns/storage";
-import { visible } from "@/lib/campaigns/engine";
+import { portalScope } from "@/lib/campaigns/portal";
 import SellerPortalPage from "@/components/seller-portal/SellerPortalPage";
 
 export const metadata = { title: "Settled | Sell Your Home" };
@@ -22,18 +21,7 @@ export default async function SellPage() {
     process.env.AUTH_SECRET &&
     (user.role === "seller" || user.role === "agent")
   ) {
-    const ids = await campaignTx(LIVE, (w) =>
-      w.campaigns
-        ? visible(w.campaigns, {
-            id: user.id,
-            role: user.role,
-            demo: false,
-            scope: user.id,
-          })
-            .filter((s) => !s.sold?.closed && (s.relayAuth || s.relayDisabled))
-            .map((s) => s.id)
-        : [],
-    );
+    const { ids } = await portalScope(user);
     if (ids.length)
       redirect(
         ids.length === 1

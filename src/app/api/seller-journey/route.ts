@@ -1,3 +1,4 @@
+import { managedPortalResponse } from "@/lib/campaigns/portal";
 import { NextRequest, NextResponse } from "next/server";
 import { stateMeta, transitionJourney, type JourneyActor, type JourneyState } from "@/lib/seller-journey";
 import {finalPrompt,hasFinal} from "@/lib/campaigns/ratings";
@@ -16,6 +17,8 @@ import { isDemoMode, sessionCookieName, verifySessionToken } from "@/lib/session
 export async function GET(request: NextRequest) {
   try {
     const journeyId = request.nextUrl.searchParams.get("journeyId") ?? undefined;
+    const managed = await managedPortalResponse(request, journeyId, true);
+    if (managed) return managed;
     const owner = await demoOwner();
     const { journey, persistence } = owner ? await privateSale(owner) : await loadJourney(journeyId);
 
@@ -54,6 +57,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const managed = await managedPortalResponse(request, body.journeyId);
+    if (managed) return managed;
     // Without a note the history records who moved the sale, or who was appointed.
     const owner = await demoOwner();
     const change = {
@@ -91,6 +96,8 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ message: "Invalid checklist update." }, { status: 400 });
   }
 
+  const managed = await managedPortalResponse(request, body.journeyId);
+  if (managed) return managed;
   if (!isDemoMode()) {
     const token = request.cookies.get(sessionCookieName)?.value;
     const user = token && await verifySessionToken(token);

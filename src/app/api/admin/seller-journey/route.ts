@@ -1,3 +1,4 @@
+import { managedPortalResponse } from "@/lib/campaigns/portal";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getJourneyPersistenceMode,
@@ -23,6 +24,8 @@ function isJourneyActor(value: unknown): value is JourneyActor {
 
 export async function GET(request: NextRequest) {
   const journeyId = request.nextUrl.searchParams.get("journeyId") ?? undefined;
+  const managed = await managedPortalResponse(request, journeyId, true);
+  if (managed) return managed;
   const { journey, persistence } = await loadJourney(journeyId);
 
   return NextResponse.json({
@@ -49,6 +52,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const managed = await managedPortalResponse(request, body.journeyId);
+    if (managed) return managed;
     const { journey, persistence } = await setStoredJourneyState({
       actor: body.actor,
       journeyId: body.journeyId,

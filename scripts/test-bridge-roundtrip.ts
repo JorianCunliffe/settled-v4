@@ -1,5 +1,7 @@
 // Offline integration test. Both MIME directions and both signed callbacks run
 // through the real gateway and app. Only AWS and the network are substituted.
+// Optional --smtp uses a real loopback-only SMTP hop in each direction.
+// Install smtp-server separately and make it available via NODE_PATH.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
@@ -20,6 +22,87 @@ import { transaction } from "../src/lib/integrations/state";
 const { simpleParser } = createRequire(process.cwd() + "/gateway/package.json")(
   "mailparser",
 );
+
+async function loopback() {
+  const host = "127.0.0.1";
+  const { SMTPServer } = createRequire(process.cwd() + "/package.json")(
+    "smtp-server",
+  );
+  const { createTransport } = createRequire(
+    process.cwd() + "/gateway/package.json",
+  )("nodemailer");
+  const captured = new Map<
+    string,
+    { raw: Buffer; from: string; recipients: string[] }
+  >();
+  const server = new SMTPServer({
+    name: "localhost",
+    disabledCommands: ["AUTH", "STARTTLS"],
+    disableReverseLookup: true,
+    authOptional: true,
+    size: 5 * 1024 * 1024,
+    onData(
+      stream: NodeJS.ReadableStream,
+      session: any,
+      done: (err: Error | null, id?: string) => void,
+    ) {
+      const chunks: Buffer[] = [];
+      stream.on("data", (chunk) => chunks.push(chunk));
+      stream.on("error", done);
+      stream.on("end", () => {
+        const id = randomUUID();
+        captured.set(id, {
+          raw: Buffer.concat(chunks),
+          from: session.envelope.mailFrom.address,
+          recipients: session.envelope.rcptTo.map(
+            (r: { address: string }) => r.address,
+          ),
+        });
+        // The SMTP acknowledgement uniquely identifies this transfer, even
+        // when two copies of the exact same MIME arrive concurrently.
+        done(null, id);
+      });
+    },
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, host, resolve);
+  });
+  const client = createTransport({
+    host,
+    port: server.server.address().port,
+    name: "localhost",
+    secure: false,
+    ignoreTLS: true,
+    connectionTimeout: 5000,
+    socketTimeout: 5000,
+    disableFileAccess: true,
+    disableUrlAccess: true,
+  });
+  let count = 0;
+  return {
+    async transfer(raw: Buffer, from: string, recipients: string[]) {
+      assert([from, ...recipients].every((a) => a.endsWith(".invalid")));
+      const result = await client.sendMail({
+        envelope: { from, to: recipients },
+        raw,
+      });
+      const id = result.response.trim().split(/\s+/).at(-1);
+      const wire = captured.get(id);
+      assert(wire, "Server did not acknowledge the expected SMTP transfer");
+      captured.delete(id);
+      assert.equal(wire.from, from);
+      assert.deepEqual(wire.recipients, recipients);
+      count++;
+      return wire;
+    },
+    count: () => count,
+    async close() {
+      client.close();
+      await new Promise<void>((resolve) => server.close(resolve));
+    },
+  };
+}
 
 async function test() {
   const db = new PGlite();
@@ -70,6 +153,7 @@ async function test() {
   const sent: { mime: any; job: string; providerId: string; rfcId: string }[] =
     [];
   const ledger = new Map<string, { hash: string; providerId?: string }>();
+  const smtp = process.argv.includes("--smtp") ? await loopback() : undefined;
   const gateway = {
     domain,
     token,
@@ -84,15 +168,32 @@ async function test() {
     async accept(job: string, id: string) {
       ledger.get(job)!.providerId = id;
     },
-    async send({ raw, job }: { raw: Buffer; job: string }) {
+    async send({
+      raw,
+      job,
+      from,
+      to,
+    }: {
+      raw: Buffer;
+      job: string;
+      from: string;
+      to: string;
+    }) {
       const providerId = randomUUID();
+      const rfcId = "<" + providerId + "@ap-southeast-2.amazonses.com>";
+      if (smtp) {
+        // Mirror SES replacing the composer ID before the recipient sees it.
+        const rewritten = Buffer.from(
+          raw
+            .toString("latin1")
+            .replace(/^Message-ID: .*$/im, "Message-ID: " + rfcId),
+          "latin1",
+        );
+        raw = (await smtp.transfer(rewritten, from, [to])).raw;
+      }
       const mime = await simpleParser(raw);
-      sent.push({
-        mime,
-        job,
-        providerId,
-        rfcId: "<" + providerId + "@ap-southeast-2.amazonses.com>",
-      });
+      if (smtp) assert.equal(mime.messageId, rfcId);
+      sent.push({ mime, job, providerId, rfcId });
       return providerId;
     },
     async post(route: string, body: object) {
@@ -163,19 +264,23 @@ async function test() {
     };
     return {
       originalId,
-      submit: () =>
-        notification(
+      submit: async () => {
+        const wire = smtp
+          ? await smtp.transfer(raw, from, recipients)
+          : { raw, from, recipients };
+        return notification(
           {
             TopicArn: gateway.receipts,
             MessageId: id,
             Message: JSON.stringify({
               notificationType: "Received",
-              mail: { messageId: id, source: from },
-              receipt,
+              mail: { messageId: id, source: wire.from },
+              receipt: { ...receipt, recipients: wire.recipients },
             }),
           },
-          { ...gateway, read: async () => raw },
-        ),
+          { ...gateway, read: async () => wire.raw },
+        );
+      },
     };
   }
   function routing(m: any, from: string, name: string, to: string) {
@@ -374,11 +479,18 @@ async function test() {
     assert.equal(sb.bridge?.photo?.selected, undefined);
     assert.equal(sb.mail.at(-1)?.parentId, sb.mail.at(-2)?.id);
     assert.equal(sent.length, 13);
+    if (smtp) {
+      assert.equal(smtp.count(), 13 + 11);
+      console.log(
+        "PASS 24 SMTP transactions on 127.0.0.1 (11 incoming and 13 outgoing)",
+      );
+    }
     console.log(
       "PASS both MIME directions, changed subjects, reply headers, duplicate suppression and independent decisions",
     );
   } finally {
     globalThis.fetch = originalFetch;
+    await smtp?.close();
     await db.close();
   }
 }

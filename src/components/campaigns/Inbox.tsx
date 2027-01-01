@@ -53,7 +53,7 @@ function Attachments({ sale, files }: { sale: string; files: Mail["files"] }) {
           href={"/api/campaigns/files?" + new URLSearchParams({ sale, file: file.id })}
           download={file.name}
         >
-          ↓ {file.name} ({size(file.size)})
+          ↓ {file.name} ({size(file.size)}){file.inline && " · Embedded in email"}
         </a>
       ))}
     </div>
@@ -721,7 +721,13 @@ export function Inbox({ d, s, send, changeRole }: Props) {
                     </small>
                   )}
                   {event.quote && <p className={styles.quote}>{event.quote}</p>}
-                  <Attachments sale={s.id} files={byId.get(event.mailId)?.files} />
+                  <Attachments
+                    sale={s.id}
+                    files={byId.get(event.mailId)?.files?.filter(
+                      (file) => !event.actions?.some((a) => a.action === "approve") ||
+                        photo?.files?.includes(file.id),
+                    )}
+                  />
                   <button
                     type="button"
                     className={styles.link}

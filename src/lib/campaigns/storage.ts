@@ -53,7 +53,16 @@ export function readUploads(value: unknown): Upload[] {
       png || jpg || pdf,
       "Use a JPEG, PNG or static PDF matching its file extension.",
     );
-    return { file: { name, type, size: bytes.length, id: randomUUID() }, data };
+    return {
+      file: {
+        name,
+        type,
+        size: bytes.length,
+        id: randomUUID(),
+        ...(entry.inline === true ? { inline: true } : {}),
+      },
+      data,
+    };
   });
 }
 async function ensureFiles(c: PoolClient) {

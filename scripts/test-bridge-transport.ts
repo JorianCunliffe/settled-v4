@@ -234,6 +234,8 @@ async function test() {
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
   const file = { name: "image.png", type: "image/png", data: png };
   assert.throws(() => readUploads([{ ...file, type: "application/pdf" }]));
+  assert.equal(readUploads([{ ...file, inline: true }])[0].file.inline, true);
+  assert.equal(readUploads([file])[0].file.inline, undefined);
   await inbound(
     route({
       ...pack,

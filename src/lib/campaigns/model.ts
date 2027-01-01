@@ -38,7 +38,13 @@ export type Facts = {
   fields: Record<string, string>;
   source: "Rules" | "AI";
 };
-export type MailFile = { id: string; name: string; type: string; size: number };
+export type MailFile = {
+  id: string;
+  name: string;
+  type: string;
+  size: number;
+  inline?: boolean;
+};
 export type Mail = {
   parentId?: string;
   files?: MailFile[];

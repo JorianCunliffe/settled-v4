@@ -83,6 +83,11 @@ test("reject mixed routing, failed authentication, malware, non-original object 
     { virusVerdict: { status: "FAIL" } }, { spamVerdict: { status: "FAIL" } }, { action: { type: "S3", bucketName: "wrong" } }]) {
     await assert.rejects(() => inbound({ ...event, receipt: { ...event.receipt, ...changes } }, deps));
   }
+  for (const destination of [[from, alias], [alias], []]) {
+    await assert.rejects(() => inbound({ ...event, mail: { ...event.mail, destination } }, deps),
+      /Conflicting envelope recipients/);
+  }
+  assert.equal((await inbound({ ...event, mail: { ...event.mail, destination: [from] } }, deps)).to, from);
   for (const field of ["Cc: agent@example.invalid", "From: impostor@example.invalid", "In-Reply-To: <other@example.invalid>"]) {
     await assert.rejects(() => inbound(event, { ...deps, read: async key => field + "\r\n" + await deps.read(key) }));
   }
@@ -148,4 +153,23 @@ test("unknown send is held until the provider callback reconciles it, then all d
   }
   assert.deepEqual(deps.posted.map(p => p.body.status), ["delivered", "bounced", "complained", "delayed", "failed"]);
   assert.ok(deps.posted.every(p => p.route === "delivery" && p.body.providerId === "send-abc"));
+});
+test("embedded signatures stay available without becoming property photos", async () => {
+  const deps = fixture();
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const raw = Buffer.from([
+    "From: Sam <" + original.to + ">", "To: " + from, "Subject: Re: Photography",
+    "Message-ID: <receipt@example.invalid>", "MIME-Version: 1.0",
+    "Content-Type: multipart/mixed; boundary=photos", "", "--photos",
+    "Content-Type: text/plain", "", "Here are the photos for review.",
+    "--photos", "Content-Type: image/png", "Content-Disposition: inline",
+    "Content-ID: <signature@example.invalid>", "Content-Transfer-Encoding: base64", "", png,
+    "--photos", "Content-Type: image/png", "Content-Disposition: attachment; filename=front.png",
+    "Content-Transfer-Encoding: base64", "", png, "--photos--", "",
+  ].join("\r\n"));
+  const payload = await inbound(event, { ...deps, read: async () => raw });
+  assert.deepEqual(payload.files, [
+    { name: "embedded-1.png", type: "image/png", data: png, inline: true },
+    { name: "front.png", type: "image/png", data: png },
+  ]);
 });

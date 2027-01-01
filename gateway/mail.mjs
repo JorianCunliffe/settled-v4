@@ -43,6 +43,13 @@ export async function inbound({ receipt, mail, notificationType }, { bucket, dom
   check(bucketName === bucket && objectKey === "raw/" + mail.messageId);
   check(receipt.recipients?.length === 1, "Ambiguous recipient");
   const to = receipt.recipients[0].toLowerCase();
+  // The receipt rule can match a subset of a delivery. If the provider also
+  // supplies the full envelope, its recipients must agree with that one route.
+  if (mail.destination != null) {
+    check(Array.isArray(mail.destination) && mail.destination.length === 1 &&
+      typeof mail.destination[0] === "string" && mail.destination[0].toLowerCase() === to,
+      "Conflicting envelope recipients");
+  }
   check(address.test(to) && to.endsWith("@" + domain) && !to.startsWith("campaign@"));
   for (const field of ["spamVerdict", "virusVerdict", "dmarcVerdict"]) {
     check(receipt[field]?.status === "PASS", "Unverified receipt");
@@ -66,9 +73,18 @@ export async function inbound({ receipt, mail, notificationType }, { bucket, dom
   check(rfcId.test(m.messageId) && (!m.inReplyTo || rfcId.test(m.inReplyTo)));
   const references = [m.references || []].flat().slice(-12);
   check(references.every(id => rfcId.test(id)));
-  const attachments = m.attachments.map(a => ({
-    name: a.filename, type: a.contentType, data: a.content.toString("base64"),
-  }));
+  // Preserve supported embedded images for the reader. An agency logo in
+  // a signature must not satisfy the sale's photography delivery requirement.
+  const attachments = m.attachments.map((a, i) => {
+    const inline = a.related || a.contentDisposition?.toLowerCase() === "inline" ||
+      (a.cid && m.html && m.html.includes("cid:" + a.cid));
+    const ext = a.contentType === "image/png" ? "png" : a.contentType === "image/jpeg" ? "jpg" : "";
+    return {
+      name: a.filename || (inline && ext ? "embedded-" + (i + 1) + "." + ext : undefined),
+      type: a.contentType, data: a.content.toString("base64"),
+      ...(inline ? { inline: true } : {}),
+    };
+  });
   files(attachments);
   const text = m.text?.trim() || (attachments.length ? "Attached files" : "");
   check(text.length && Buffer.byteLength(text) <= 65536 && singleLine(m.subject ?? "", 150));

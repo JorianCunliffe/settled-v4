@@ -116,6 +116,36 @@ processMail(s, s.mail.at(-1)!, "auto");
 assert.deepEqual(s, duplicate);
 send(s, "agent", "Photos attached", confirmed);
 assert.equal(s.bridge?.photo?.step, "delivery");
+// An embedded agency logo is correspondence, never a property photo.
+const logo = {
+  ...image,
+  id: "inline-logo",
+  name: "image001.jpg",
+  inline: true,
+};
+const evidence = structuredClone(s);
+send(evidence, "agent", "Here are the photos for review.", confirmed, [logo]);
+assert.equal(evidence.bridge?.photo?.step, "delivery");
+assert.equal(evidence.bridge?.events.at(-1)?.kind, "Check files");
+send(evidence, "agent", "I'll send the photos by Friday.", confirmed, [logo]);
+assert.equal(evidence.bridge?.photo?.step, "delivery");
+assert.equal(evidence.bridge?.events.at(-1)?.kind, "Commitment");
+assert.equal(evidence.bridge?.photo?.due, "2027-01-08T13:59:59.999Z");
+send(evidence, "agent", "I will send the photos by Friday.", confirmed, [
+  image,
+]);
+assert.equal(evidence.bridge?.photo?.step, "delivery");
+send(evidence, "agent", "No photos attached yet.", confirmed, [image]);
+assert.equal(evidence.bridge?.photo?.step, "delivery");
+send(evidence, "agent", "Are these the right photos?", confirmed, [image]);
+assert.equal(evidence.bridge?.photo?.step, "delivery");
+send(evidence, "agent", "Here are the photos for review.", confirmed, [
+  logo,
+  image,
+]);
+assert.equal(evidence.bridge?.photo?.step, "approval");
+assert.deepEqual(evidence.bridge?.photo?.files, [image.id]);
+console.log("PASS promises and inline images never count as property photos");
 const delivered = send(
   s,
   "agent",

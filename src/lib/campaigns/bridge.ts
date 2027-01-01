@@ -591,6 +591,25 @@ function evaluate(s: Campaign, m: Mail, b: BridgeState) {
       );
       return;
     }
+    // A future commitment may arrive with an embedded signature image.
+    if (
+      promise.test(body) &&
+      !conditional.test(body) &&
+      (p.step === "booking" || p.step === "delivery") &&
+      /\b(?:confirm|book|photographer|photos?|shoot|media|images?)\b/i.test(
+        body,
+      )
+    ) {
+      p.due = dueDate(body, m.at) || p.due;
+      record(
+        "Commitment",
+        "The agent promised a follow-up. Awaiting evidence.",
+        "agent",
+        undefined,
+        p.due,
+      );
+      return;
+    }
     if (
       p.booking &&
       (m.files?.length ||
@@ -598,12 +617,22 @@ function evaluate(s: Campaign, m: Mail, b: BridgeState) {
       photoTopic.test(body)
     ) {
       const files = m.files?.filter(
-        (f) => /^image\/(?:jpeg|png|webp)$/i.test(f.type) && f.size > 0,
+        (f) =>
+          !f.inline &&
+          /^image\/(?:jpeg|png|webp)$/i.test(f.type) &&
+          f.size > 0 &&
+          !/(?:^|[_. -])(?:logo|signature|sig|icon|banner)\d*(?:[_. -]|$)/i.test(
+            f.name,
+          ),
       );
       if (
         !files?.length ||
-        conditional.test(body) ||
-        /\b(?:draft|sample|preview|partial|first batch|logo|some of)\b/i.test(
+        conditional.test(context) ||
+        !/\b(?:photos?|photographs?|images?)\b/i.test(body) ||
+        !/\b(?:here (?:is|are)|attached|for review|please review|for approval)\b/i.test(
+          body,
+        ) ||
+        /\?|\b(?:no|none|missing|yet|will|draft|sample|preview|partial|first batch|logo|some of)\b/i.test(
           body,
         )
       ) {
@@ -632,24 +661,6 @@ function evaluate(s: Campaign, m: Mail, b: BridgeState) {
           { role: "seller", action: "approve", label: "Approve these photos" },
           { role: "seller", action: "revise", label: "Request changes" },
         ],
-      );
-      return;
-    }
-    if (
-      promise.test(body) &&
-      !conditional.test(body) &&
-      (p.step === "booking" || p.step === "delivery") &&
-      /\b(?:confirm|book|photographer|photos?|shoot|media|images?)\b/i.test(
-        body,
-      )
-    ) {
-      p.due = dueDate(body, m.at) || p.due;
-      record(
-        "Commitment",
-        "The agent promised a follow-up. Awaiting evidence.",
-        "agent",
-        undefined,
-        p.due,
       );
       return;
     }

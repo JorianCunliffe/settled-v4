@@ -13,6 +13,35 @@ async function test() {
   assert.equal(url.pathname, "/settled_test");
   const pool = new Pool({ connectionString: url.href });
   const sql = readFileSync("db/buying/001.sql", "utf8");
+  const { listMemberOrganisations, deleteMemberOrganisation } =
+    await import("../src/lib/member-organisations-db");
+  await pool.query("drop table if exists public.member_organisations");
+  assert.deepEqual((await listMemberOrganisations()).organisations, []);
+  await pool.query(`create table public.member_organisations(id text primary key,name text,type text,partner boolean,notes text,created_at timestamptz default now());
+    insert into public.member_organisations values('sample','Synthetic','union',true,'',now())`);
+  assert.equal((await listMemberOrganisations()).organisations.length, 1);
+  assert.equal(
+    (
+      await pool.query(
+        "select 1 from pg_attribute where attrelid='public.member_organisations'::regclass and attname='archived_at'",
+      )
+    ).rowCount,
+    0,
+  );
+  await pool.query(sql);
+  assert.equal(
+    (await deleteMemberOrganisation("sample"))?.organisations.length,
+    0,
+  );
+  assert.equal(
+    (
+      await pool.query(
+        "select 1 from public.member_organisations where archived_at is not null",
+      )
+    ).rowCount,
+    1,
+  );
+  console.log("T01 read-only old directory, additive archive and retained ID");
   for (const shape of ["empty", "phone", "email", "pair"]) {
     // This database is disposable and reserved exclusively for these tests.
     await pool.query(

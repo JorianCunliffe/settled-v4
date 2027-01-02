@@ -1,4 +1,5 @@
 BEGIN;
+ALTER TABLE IF EXISTS public.member_organisations ADD COLUMN IF NOT EXISTS archived_at timestamptz;
 CREATE SCHEMA IF NOT EXISTS buying;
 SET LOCAL search_path=buying, public;
 CREATE TABLE IF NOT EXISTS buying.accounts(

@@ -93,11 +93,11 @@ async function ensureSchema() {
       type TEXT NOT NULL,
       partner BOOLEAN NOT NULL DEFAULT FALSE,
       notes TEXT NOT NULL DEFAULT '',
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      archived_at TIMESTAMPTZ
     )
   `);
 
-  await pool.query("ALTER TABLE member_organisations ADD COLUMN IF NOT EXISTS archived_at timestamptz");
   globalThis.memberOrganisationsSchemaReady = true;
 }
 
@@ -111,9 +111,11 @@ export async function listMemberOrganisations(): Promise<MemberOrganisationsPayl
     return { organisations, persistence: "memory" };
   }
 
-  await ensureSchema();
+  // Directory reads must also work before the optional archive migration.
+  const installed = await pool.query("SELECT to_regclass('public.member_organisations') AS relation");
+  if (!installed.rows[0].relation) return { organisations: [], persistence: "database" };
   const result = await pool.query<OrganisationRow>(
-    "SELECT id, name, type, partner, notes, created_at FROM member_organisations WHERE archived_at IS NULL ORDER BY name ASC",
+    "SELECT id, name, type, partner, notes, created_at FROM public.member_organisations o WHERE to_jsonb(o)->>'archived_at' IS NULL ORDER BY name ASC",
   );
 
   return {

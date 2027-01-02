@@ -1,0 +1,1 @@
+{"name":"settled-gtm-tests","private":true,"version":"1.0.0","dependencies":{"@electric-sql/pglite":"0.6.4","@embedded-postgres/linux-x64":"19.0.0-beta.20","@sparticuz/chromium":"158.0.0","jsqr":"1.4.0","pngjs":"7.0.0","smtp-server":"3.23.5"}}

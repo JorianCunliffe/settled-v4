@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const origin = process.argv[2];
 const live = origin === "https://www.settled360.com" && process.argv[3] === "--isolated-live";
-if (!live) assert.match(origin || "", /^http:\/\/localhost:\d+$/);
+if (!live) assert.match(origin || "", /^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/);
 const root = origin + "/api/integrations/v1";
 const journey = "/journeys/journey-pad-001";
 async function call(user, path, status = 200, data, token = randomUUID()) {
@@ -30,12 +30,12 @@ async function call(user, path, status = 200, data, token = randomUUID()) {
   return response.json();
 }
 (async () => {
-  const browser = await chromium.launch({ channel: "chrome" });
+  const browser = await require("./gtm/launch.cjs").launch({ channel: "chrome" });
   const a = await browser.newPage({ viewport: { width: 1300, height: 900 } }),
     b = await browser.newPage();
   try {
     for (const p of [a, b]) {
-      p.setDefaultTimeout(live ? 30000 : 7000);
+      p.setDefaultTimeout(process.env.GTM_LOCAL ? 60000 : live ? 30000 : 7000);
       p.on("pageerror", (e) => console.error("Page error", e.message));
       await p.route("https://**", (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     }

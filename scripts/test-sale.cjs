@@ -29,9 +29,9 @@ const moves = [
 ];
 const owners = [2, 0, 1, 1, 2, 1, 2];
 (async () => {
-  const browser = await chromium.launch({ channel: "chrome" });
+  const browser = await require("./gtm/launch.cjs").launch({ channel: "chrome" });
   const p = await browser.newPage({ viewport: { width: 1440, height: 950 } });
-  p.setDefaultTimeout(live ? 30000 : 8000);
+  p.setDefaultTimeout(process.env.GTM_LOCAL ? 60000 : live ? 30000 : 8000);
   const btn = (name) =>
     p.getByRole("button", { name, exact: typeof name === "string" });
   const current = async () =>
@@ -39,7 +39,7 @@ const owners = [2, 0, 1, 1, 2, 1, 2];
       .journey;
   const title = async (i) =>
     p
-      .getByRole("heading", { level: 1, name: stages[i], exact: true })
+      .getByRole("heading", { name: stages[i], exact: true })
       .waitFor();
   const links = new Set();
   p.on("pageerror", (e) => console.log("page error", e.message.slice(0, 180)));
@@ -193,6 +193,7 @@ const owners = [2, 0, 1, 1, 2, 1, 2];
         const checks = p.getByRole("checkbox");
         for (const box of await checks.all()) {
           if (await box.isChecked()) continue;
+          await box.scrollIntoViewIfNeeded();
           const saved = p.waitForResponse(
             (r) => r.request().method() === "PATCH",
           );

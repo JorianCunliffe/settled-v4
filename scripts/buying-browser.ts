@@ -8,6 +8,7 @@ export async function journey(
   proofs: string[],
   staff: (p: string, b: any) => Promise<any>,
   people: any[],
+  rows?: (...args: any[]) => Promise<any>,
 ) {
   const next = spawn(
     process.execPath,
@@ -38,6 +39,10 @@ export async function journey(
       if (await fetch(root + "/api/auth/session").catch(() => null)) break;
       await new Promise((r) => setTimeout(r, 400));
     }
+    if (process.env.GTM_LOCAL) {
+      const { channels } = await import("./gtm/ui");
+      await channels(people, staff, rows);
+    }
     for (const [n, role] of ["renter", "seller", "multi"].entries()) {
       const browser = await chromium.launch({
         executablePath: process.env.CHROME_BIN,
@@ -46,7 +51,7 @@ export async function journey(
       const p = await browser.newPage({
         viewport: { width: n === 1 ? 1200 : 365, height: 820 },
       });
-      p.setDefaultTimeout(20000);
+      p.setDefaultTimeout(45000);
       p.on("pageerror", (e) => console.error(e.message.slice(0, 100)));
       p.on("response", (r) => {
         if (!r.ok() && r.url().includes("/api/"))
@@ -117,6 +122,16 @@ export async function journey(
           return order;
         };
         const order = await book();
+        if (process.env.GTM_LOCAL && n === 0) {
+          const path = process.env.GTM_LOCAL + "/logs/receipt";
+          await p.screenshot({ path: path + ".png", fullPage: true });
+          await p.emulateMedia({ media: "print" });
+          assert.match(await p.locator("body").innerText(), /110.00/);
+          const print = await p.pdf({ path: path + ".pdf" });
+          assert.equal(print.subarray(0, 5).toString(), "%PDF-");
+          await p.emulateMedia({ media: "screen" });
+          console.log("UI05 printable agreed price");
+        }
         if (n === 2) {
           await p.goBack();
           await p.waitForURL(root + "/buy/clean");

@@ -143,7 +143,7 @@ const delays = [
 ];
 const headless = !live || process.argv.includes("--headless");
 (async () => {
-  const browser = await chromium.launch({
+  const browser = await require("./gtm/launch.cjs").launch({
     channel: "chrome",
     headless,
     args: ["--window-size=1500,1040"],
@@ -152,7 +152,7 @@ const headless = !live || process.argv.includes("--headless");
     viewport: { width: 1440, height: 980 },
     timezoneId: "Australia/Brisbane",
   });
-  p.setDefaultTimeout(live ? 30000 : 7000);
+  p.setDefaultTimeout(process.env.GTM_LOCAL ? 60000 : live ? 30000 : 7000);
   let role = "admin",
     tab = "",
     errors = [];
@@ -613,6 +613,7 @@ const headless = !live || process.argv.includes("--headless");
     for (const a of agents)
       await p.getByText(a.slice(0, 2).join(" · "), { exact: true }).click();
     await save("15-Agents");
+    if (process.env.GTM_LOCAL) await p.context().storageState({path:process.env.GTM_LOCAL + "/ratings.json"});
     assert.deepEqual(errors, []);
     if (!process.argv.includes("--verify")) {
       await p.getByText("Save private example", { exact: true }).click();

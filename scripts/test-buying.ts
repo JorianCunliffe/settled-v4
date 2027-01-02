@@ -1,0 +1,158 @@
+import { Pool } from "pg";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { transact, secret, hash } from "../src/lib/buying/core";
+import { handle } from "../src/lib/buying/service";
+import { upsertUserByPhone, buildSessionUser } from "../src/lib/users-db";
+import { createSessionToken } from "../src/lib/session";
+import { verifySessionToken } from "../src/lib/server-session";
+import { net } from "../src/lib/buying/members";
+import { randomUUID } from "node:crypto";
+const url = new URL(process.env.DATABASE_URL!);
+assert.equal(url.hostname, "127.0.0.1");
+assert.equal(url.pathname, "/settled_test");
+const db = new Pool({ connectionString: url.href });
+const rows = async (sql: string, ...args: unknown[]) =>
+  (await db.query(sql, args)).rows;
+const at = (day: number) => new Date(Date.now() + day * 86400000).toISOString(),
+  until = at(31);
+const host = "north",
+  pool = "clean",
+  area = "4870",
+  category = "maintenance",
+  spec = "Outdoor service",
+  evidence = "fixture";
+const agreement = {
+  approval: evidence,
+  categories: [category],
+  brand: "Test",
+  from: at(-1),
+  until,
+  areas: [area],
+  owner: "support",
+  audience: "test",
+  copy: "Member invitation",
+  limit: 0,
+  stop: "pause",
+  providerReview: evidence,
+};
+const user = async (i: number) =>
+  buildSessionUser(
+    await upsertUserByPhone({ phone: "+614" + String(i).padStart(8, "0") }),
+  );
+async function test() {
+  for (const file of readdirSync("db/buying").sort())
+    await db.query(readFileSync("db/buying/" + file, "utf8"));
+  const people = await Promise.all(
+    Array.from({ length: 26 }, (_, i) => user(i)),
+  );
+  const call = async (
+    i: number,
+    op: string,
+    b: unknown = {},
+    key: string = randomUUID(),
+  ): Promise<any> => transact(i < 0 ? null : people[i], op, b, key, handle);
+  const staff = (path: string, b: unknown) => call(0, "POST " + path, b);
+  const grants = async (i: number, role: string, scope: string) => {
+    await rows(
+      "insert into buying.grants select id,$1,$2,$3 from buying.accounts where kind='phone' and legacy=$4 on conflict do nothing",
+      role,
+      scope,
+      until,
+      people[i].id,
+    );
+  };
+  await grants(0, "coordinator", pool);
+  const codes: Record<string, string> = {};
+  for (const h of [host, "south"]) {
+    await grants(0, "operator", h);
+    await staff("hosts", {
+      host: h,
+      name: h,
+      agreement,
+      reason: "test",
+      state: "active",
+      revision: 0,
+    });
+  }
+  await staff("pools", {
+    id: pool,
+    category,
+    spec,
+    area,
+    from: at(2),
+    to: at(25),
+    terms: "Pay supplier after service",
+    hosts: [host, "south"],
+    reason: "same spec",
+  });
+  for (const h of [host, "south"]) {
+    codes[h] = secret();
+    await staff("placements", {
+      host: h,
+      pool,
+      code: codes[h],
+      channel: "portal",
+      until,
+    });
+  }
+  const preview = await call(-1, "GET preview/" + codes[host]);
+  assert.equal(preview.spec, spec);
+  assert.ok(!preview.agreement);
+  const issue = async (h = host) => {
+    const proof = secret();
+    await staff("proofs", { host: h, code: proof, until });
+    return proof;
+  };
+  const claim = async (i: number, h = host, proof?: string, join?: string) =>
+    call(i, "POST claims", {
+      code: codes[h],
+      proof: proof || (await issue(h)),
+      join,
+    });
+  const proof = await issue();
+  const attempt = await Promise.allSettled([
+    claim(1, host, proof),
+    claim(2, host, proof),
+  ]);
+  assert.equal(attempt.filter((x) => x.status === "fulfilled").length, 1);
+  const winner = attempt[0].status === "fulfilled" ? 1 : 2;
+  await claim(winner, host, proof);
+  await claim(3 - winner);
+  for (let i = 3; i <= 21; i++) await claim(i);
+  await claim(1, "south");
+  await claim(2, "south");
+  const join = secret();
+  await call(1, "POST household", { host, code: join });
+  await claim(22, host, undefined, join);
+  assert.equal((await rows("select * from buying.activations")).length, 21);
+  await call(1, "PUT preferences", {
+    purpose: "deals",
+    allowed: false,
+    version: "v1",
+  });
+  const quote = {
+    price: 100000000,
+    rate: 250,
+    marketing: 0,
+    withdrawal: 0,
+    other: 0,
+    inclusions: "Test",
+    basis: "percent" as const,
+  };
+  assert.equal(net({ ...quote, rate: 200 }) - net(quote), 500000);
+  assert.equal(net({ ...quote, price: 98000000, rate: 100 }), 97020000);
+  await call(1, "POST comparisons", {
+    quotes: [quote, { ...quote, rate: 200 }],
+  });
+  assert.equal((await call(22, "GET me")).comparisons.length, 0);
+  console.log("T02 claim race, host overlap, private T08 quote OK");
+  // ORDER_TESTS
+}
+test().then(
+  () => process.exit(0),
+  (e) => {
+    console.error(e);
+    process.exit(1);
+  },
+);

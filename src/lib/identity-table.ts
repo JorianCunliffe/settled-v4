@@ -7,7 +7,7 @@ export async function loginTable(
   kind: "phone" | "email",
 ) {
   const { rows } = await db.query(
-    "select attname from pg_attribute where attrelid=to_regclass('users') and attnum>0 and not attisdropped",
+    "select attname from pg_attribute where attrelid=to_regclass('public.users') and attnum>0 and not attisdropped",
   );
   const columns = new Set(rows.map((r) => r.attname));
   if (columns.has("phone") && columns.has("password_hash"))

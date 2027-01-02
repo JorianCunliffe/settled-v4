@@ -1,0 +1,1831 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Settled operations",
+    "version": "1.0.0",
+    "description": "Disabled by default. Service credentials only. Commands require plan then commit. No provider dispatch."
+  },
+  "servers": [
+    {
+      "url": "/api/ops/v1"
+    }
+  ],
+  "security": [
+    {
+      "service": []
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "Read build, access and control status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful operation. Only a committed command changes workflow state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "synthetic",
+                        "live"
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "fixture",
+                        "settled"
+                      ]
+                    },
+                    "result": {
+                      "$ref": "#/components/schemas/Health"
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "source",
+                    "result"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "415": {
+            "$ref": "#/components/responses/E415"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        }
+      }
+    },
+    "/providers": {
+      "get": {
+        "operationId": "providers",
+        "summary": "Read control flags and unverified provider status without calling providers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful operation. Only a committed command changes workflow state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "synthetic",
+                        "live"
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "fixture",
+                        "settled"
+                      ]
+                    },
+                    "result": {
+                      "$ref": "#/components/schemas/Providers"
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "source",
+                    "result"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "415": {
+            "$ref": "#/components/responses/E415"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        }
+      }
+    },
+    "/pool": {
+      "get": {
+        "operationId": "pool",
+        "summary": "Read sponsor and offer window for the credential's pool",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful operation. Only a committed command changes workflow state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "synthetic",
+                        "live"
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "fixture",
+                        "settled"
+                      ]
+                    },
+                    "result": {
+                      "$ref": "#/components/schemas/Pool"
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "source",
+                    "result"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "415": {
+            "$ref": "#/components/responses/E415"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        }
+      }
+    },
+    "/workflows": {
+      "get": {
+        "operationId": "workflows",
+        "summary": "Scan authorised resources in UUID order. Follow next even on empty filtered pages.",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            },
+            "required": false
+          },
+          {
+            "name": "stage",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z_]{1,50}$"
+            },
+            "required": false
+          },
+          {
+            "name": "stuck",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation. Only a committed command changes workflow state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "synthetic",
+                        "live"
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "fixture",
+                        "settled"
+                      ]
+                    },
+                    "result": {
+                      "$ref": "#/components/schemas/WorkflowPage"
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "source",
+                    "result"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "415": {
+            "$ref": "#/components/responses/E415"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        }
+      }
+    },
+    "/workflows/{id}": {
+      "get": {
+        "operationId": "workflow",
+        "summary": "Read a redacted workflow and revision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation. Only a committed command changes workflow state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "synthetic",
+                        "live"
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "fixture",
+                        "settled"
+                      ]
+                    },
+                    "result": {
+                      "$ref": "#/components/schemas/Workflow"
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "source",
+                    "result"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "415": {
+            "$ref": "#/components/responses/E415"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        }
+      }
+    },
+    "/audit": {
+      "get": {
+        "operationId": "audit",
+        "summary": "List this credential's plan and commit history for a visible resource",
+        "parameters": [
+          {
+            "name": "resource",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,18}$"
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation. Only a committed command changes workflow state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "synthetic",
+                        "live"
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "fixture",
+                        "settled"
+                      ]
+                    },
+                    "result": {
+                      "$ref": "#/components/schemas/AuditPage"
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "source",
+                    "result"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "415": {
+            "$ref": "#/components/responses/E415"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        }
+      }
+    },
+    "/plans": {
+      "post": {
+        "operationId": "plan",
+        "summary": "Validate a five-minute plan without applying the change",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "description": "Reuse the same UUID for plan and commit.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation. Only a committed command changes workflow state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "synthetic",
+                        "live"
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "fixture",
+                        "settled"
+                      ]
+                    },
+                    "result": {
+                      "$ref": "#/components/schemas/Decision"
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "source",
+                    "result"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "415": {
+            "$ref": "#/components/responses/E415"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Plan"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/commits": {
+      "post": {
+        "operationId": "commit",
+        "summary": "Commit an authorised plan once after checking the resource again",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "description": "Reuse the same UUID for plan and commit.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation. Only a committed command changes workflow state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "synthetic",
+                        "live"
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "fixture",
+                        "settled"
+                      ]
+                    },
+                    "result": {
+                      "$ref": "#/components/schemas/Decision"
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "source",
+                    "result"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "415": {
+            "$ref": "#/components/responses/E415"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Commit"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jobs": {
+      "get": {
+        "operationId": "jobs",
+        "summary": "List this synthetic credential's test jobs",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 25
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation. Only a committed command changes workflow state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "synthetic",
+                        "live"
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "fixture",
+                        "settled"
+                      ]
+                    },
+                    "result": {
+                      "$ref": "#/components/schemas/JobPage"
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "source",
+                    "result"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "415": {
+            "$ref": "#/components/responses/E415"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        }
+      }
+    },
+    "/jobs/{id}": {
+      "get": {
+        "operationId": "job",
+        "summary": "Read a synthetic test result",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful operation. Only a committed command changes workflow state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "synthetic",
+                        "live"
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "fixture",
+                        "settled"
+                      ]
+                    },
+                    "result": {
+                      "$ref": "#/components/schemas/Job"
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "source",
+                    "result"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/E401"
+          },
+          "403": {
+            "$ref": "#/components/responses/E403"
+          },
+          "404": {
+            "$ref": "#/components/responses/E404"
+          },
+          "409": {
+            "$ref": "#/components/responses/E409"
+          },
+          "413": {
+            "$ref": "#/components/responses/E413"
+          },
+          "415": {
+            "$ref": "#/components/responses/E415"
+          },
+          "422": {
+            "$ref": "#/components/responses/E422"
+          },
+          "429": {
+            "$ref": "#/components/responses/E429"
+          },
+          "503": {
+            "$ref": "#/components/responses/E503"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "service": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "Opaque scoped service credential"
+      }
+    },
+    "schemas": {
+      "Provider": {
+        "type": "string",
+        "enum": [
+          "archistar",
+          "landchecker",
+          "docusign",
+          "annature",
+          "bronid",
+          "infotrack",
+          "pexa",
+          "resend",
+          "smtp",
+          "twilio",
+          "apple",
+          "google",
+          "rewards",
+          "travel",
+          "supplier",
+          "payment",
+          "blob",
+          "portals",
+          "analysis"
+        ]
+      },
+      "Scenario": {
+        "type": "string",
+        "enum": [
+          "success",
+          "pending",
+          "error",
+          "timeout",
+          "rate_limit",
+          "duplicate",
+          "webhook",
+          "malformed"
+        ]
+      },
+      "Plan": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "resource": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "stage": {
+                "type": "string",
+                "pattern": "^[a-z_]{1,50}$"
+              },
+              "revision": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "overdue",
+                  "delivery_failure",
+                  "staff_handover",
+                  "approved_review",
+                  "regression"
+                ]
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "acknowledge",
+                  "release",
+                  "assign",
+                  "advance",
+                  "reopen",
+                  "escalate"
+                ]
+              }
+            },
+            "required": [
+              "resource",
+              "stage",
+              "revision",
+              "reason",
+              "action"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "resource": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "stage": {
+                "type": "string",
+                "pattern": "^[a-z_]{1,50}$"
+              },
+              "revision": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "overdue",
+                  "delivery_failure",
+                  "staff_handover",
+                  "approved_review",
+                  "regression"
+                ]
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "retry"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "resource",
+              "stage",
+              "revision",
+              "reason",
+              "action",
+              "message"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "resource": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "stage": {
+                "type": "string",
+                "pattern": "^[a-z_]{1,50}$"
+              },
+              "revision": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "overdue",
+                  "delivery_failure",
+                  "staff_handover",
+                  "approved_review",
+                  "regression"
+                ]
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "fixture"
+                ]
+              },
+              "provider": {
+                "$ref": "#/components/schemas/Provider"
+              },
+              "scenario": {
+                "$ref": "#/components/schemas/Scenario"
+              }
+            },
+            "required": [
+              "resource",
+              "stage",
+              "revision",
+              "reason",
+              "action",
+              "provider",
+              "scenario"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "resource": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "stage": {
+                "type": "string",
+                "pattern": "^[a-z_]{1,50}$"
+              },
+              "revision": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "overdue",
+                  "delivery_failure",
+                  "staff_handover",
+                  "approved_review",
+                  "regression"
+                ]
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "enqueue"
+                ]
+              },
+              "suite": {
+                "type": "string",
+                "enum": [
+                  "fees",
+                  "contracts"
+                ]
+              }
+            },
+            "required": [
+              "resource",
+              "stage",
+              "revision",
+              "reason",
+              "action",
+              "suite"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "Commit": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "approve": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "plan",
+          "approve"
+        ],
+        "additionalProperties": false
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          },
+          "build": {
+            "type": "string"
+          },
+          "storage": {
+            "type": "string",
+            "enum": [
+              "connected"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "lab",
+              "order",
+              "sale"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "coordinator"
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "commands": {
+            "type": "boolean"
+          },
+          "outboundFromOperations": {
+            "type": "boolean"
+          },
+          "ordering": {
+            "type": "boolean"
+          },
+          "enrolment": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "version",
+          "build",
+          "storage",
+          "kind",
+          "role",
+          "scopes",
+          "commands",
+          "outboundFromOperations",
+          "ordering",
+          "enrolment"
+        ],
+        "additionalProperties": false
+      },
+      "Pool": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "window_from": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "window_to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "host_state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "revision",
+          "window_from",
+          "window_to",
+          "closes",
+          "enabled",
+          "host_state"
+        ],
+        "additionalProperties": false
+      },
+      "Providers": {
+        "type": "object",
+        "properties": {
+          "controls": {
+            "type": "object",
+            "properties": {
+              "relay": {
+                "type": "boolean"
+              },
+              "analysis": {
+                "type": "boolean"
+              },
+              "wallet": {
+                "type": "boolean"
+              },
+              "memberDelivery": {
+                "type": "boolean"
+              },
+              "smsConfigured": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "relay",
+              "analysis",
+              "wallet",
+              "memberDelivery",
+              "smsConfigured"
+            ],
+            "additionalProperties": false
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "provider": {
+                  "$ref": "#/components/schemas/Provider"
+                },
+                "readiness": {
+                  "type": "string",
+                  "enum": [
+                    "unverified"
+                  ]
+                },
+                "fixture": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "provider",
+                "readiness",
+                "fixture"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "scenarios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Scenario"
+            }
+          }
+        },
+        "required": [
+          "controls",
+          "providers",
+          "scenarios"
+        ],
+        "additionalProperties": false
+      },
+      "Workflow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "sale",
+              "order",
+              "lab"
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "pattern": "^[a-z_]{1,50}$"
+          },
+          "revision": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "stuck": {
+            "type": "boolean"
+          },
+          "acknowledgement": {
+            "type": "string",
+            "enum": [
+              "none",
+              "mine",
+              "assigned"
+            ]
+          },
+          "alerts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "entered": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "targetHours": {
+            "type": "integer"
+          },
+          "nextCheck": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "assigned": {
+            "type": "boolean"
+          },
+          "confirmed": {
+            "type": "boolean"
+          },
+          "paid": {
+            "type": "boolean"
+          },
+          "returnedUnits": {
+            "type": "integer"
+          },
+          "photography": {
+            "type": "object"
+          },
+          "bridge": {
+            "type": "string"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "promises": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "transitions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "deliveries": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "failedCount": {
+            "type": "integer"
+          },
+          "evidence": {
+            "oneOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "stage",
+          "revision",
+          "stuck",
+          "acknowledgement"
+        ],
+        "additionalProperties": false
+      },
+      "Sample": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "fixture"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "synthetic"
+            ]
+          },
+          "provider": {
+            "$ref": "#/components/schemas/Provider"
+          },
+          "scenario": {
+            "$ref": "#/components/schemas/Scenario"
+          },
+          "simulatedStatus": {
+            "type": "integer"
+          },
+          "payload": {
+            "type": "object"
+          },
+          "retryAfterSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "uniqueEvents": {
+            "type": "integer"
+          },
+          "outcome": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "mode",
+          "provider",
+          "scenario",
+          "simulatedStatus",
+          "payload",
+          "retryAfterSeconds",
+          "events",
+          "uniqueEvents",
+          "outcome"
+        ],
+        "additionalProperties": false
+      },
+      "Decision": {
+        "type": "object",
+        "properties": {
+          "phase": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "committed"
+            ]
+          },
+          "plan": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expires": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resource": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string"
+          },
+          "independentApproval": {
+            "type": "boolean"
+          },
+          "effect": {
+            "type": "object",
+            "properties": {
+              "sample": {
+                "$ref": "#/components/schemas/Sample"
+              },
+              "state": {
+                "type": "string"
+              },
+              "suite": {
+                "type": "string"
+              },
+              "job": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "triage": {
+                "type": "string"
+              },
+              "operation": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "phase",
+          "plan",
+          "expires",
+          "resource",
+          "action",
+          "independentApproval",
+          "effect"
+        ],
+        "additionalProperties": false
+      },
+      "Job": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "suite": {
+            "type": "string",
+            "enum": [
+              "fees",
+              "contracts"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "expired",
+              "failed",
+              "passed"
+            ]
+          },
+          "created": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "result": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "suite",
+          "state",
+          "created",
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "Audit": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "plan": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "seq",
+          "actor",
+          "action",
+          "reason",
+          "plan",
+          "phase",
+          "at"
+        ],
+        "additionalProperties": false
+      },
+      "WorkflowPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Workflow"
+            }
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "JobPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            }
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "AuditPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Audit"
+            }
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "responses": {
+      "E401": {
+        "description": "Invalid, expired or revoked credential",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "E403": {
+        "description": "Insufficient permission, control disabled or independent approval missing",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "E404": {
+        "description": "Resource not visible",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "E409": {
+        "description": "Stale plan, conflicting key or blocked transition",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "E413": {
+        "description": "Body too large",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "E415": {
+        "description": "JSON required",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "E422": {
+        "description": "Invalid input",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "E429": {
+        "description": "Credential or queue limit reached",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "E503": {
+        "description": "API disabled, storage unavailable or isolation failed",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}

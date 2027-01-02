@@ -1,6 +1,6 @@
 # Settled journey tests
 
-Run the series from the repository root on an unprivileged Linux x86-64 machine with Git, Bash, GNU coreutils, curl, Node.js 24 and npm. Allow at least 5 GB of scratch space and access to the npm registry during installation. There is no system Chrome or PostgreSQL installation step. Use a clean path without spaces. Port numbers 3187, 3429 and 56387 on loopback must be free.
+Run the series from the repository root on an unprivileged Linux x86-64 machine with Git, Bash, GNU coreutils, curl, Node.js 24 and npm. Allow at least 5 GB of scratch space and access to the npm registry during installation. There is no system Chrome or PostgreSQL installation step. Use a clean path without spaces. Port numbers 3187, 3429, 3436 and 56387 on loopback must be free.
 
 ```sh
 git clone --branch test/gtm-series https://github.com/JorianCunliffe/settled-v4.git

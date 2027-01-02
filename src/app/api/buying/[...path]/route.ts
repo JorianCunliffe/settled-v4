@@ -23,6 +23,7 @@ async function route(
     const env = process.env;
     check(
       getPool() &&
+        env.BUYING_IDENTITY === "true" &&
         !isDemoMode() &&
         env.AUTH_SECRET &&
         env.TWILIO_ACCOUNT_SID &&

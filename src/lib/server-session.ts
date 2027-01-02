@@ -7,7 +7,7 @@ export * from "./session";
 // number, including sessions used for existing property APIs.
 export async function verifySessionToken(token: string) {
   const user = await decode(token);
-  if (!user || user.id === demoSellerId) return user;
+  if (!user || !user.phone || user.id === demoSellerId) return user;
   const pool = getPool();
   if (!pool) return process.env.BUYING_IDENTITY === "true" ? null : user;
   const table = await loginTable(pool, "phone");

@@ -1,0 +1,15 @@
+BEGIN;
+SET LOCAL search_path=buying,pg_catalog;
+CREATE TABLE IF NOT EXISTS demand(home uuid,pool text references pools,actor uuid,host text,units int,dates text,budget bigint,state text,revision int default 1,PRIMARY KEY(home,pool));
+CREATE TABLE IF NOT EXISTS bids(id uuid PRIMARY KEY default gen_random_uuid(),pool text references pools,supplier text,terms jsonb);
+CREATE TABLE IF NOT EXISTS offers(pool text,revision int,bid uuid references bids,details jsonb,closes timestamptz,PRIMARY KEY(pool,revision));
+CREATE TABLE IF NOT EXISTS baselines(id uuid PRIMARY KEY default gen_random_uuid(),pool text references pools,host text references hosts,home uuid,price bigint,as_of timestamptz,expires timestamptz,evidence text,scope text);
+CREATE TABLE IF NOT EXISTS slots(pool text,revision int,slot text,starts timestamptz,units int,PRIMARY KEY(pool,revision,slot),foreign key(pool,revision) references offers);
+CREATE TABLE IF NOT EXISTS orders(id uuid PRIMARY KEY default gen_random_uuid(),actor uuid,home uuid,pool text,revision int,host text,slot text,units int,address text,price bigint,baseline uuid references baselines,snapshot jsonb,state text default 'booked',ack boolean default false,deadline timestamptz,paid boolean default false,returned int default 0,disputed boolean default false,at timestamptz default now(),foreign key(pool,revision,slot) references slots);
+CREATE UNIQUE INDEX IF NOT EXISTS active_slot ON orders(pool,slot) WHERE state<>'cancelled';
+CREATE TABLE IF NOT EXISTS job_events(id text PRIMARY KEY,booking uuid references orders,kind text,proof text,units int,amount bigint,occurred timestamptz,UNIQUE(booking,kind,proof));
+CREATE TABLE IF NOT EXISTS ledger(id uuid PRIMARY KEY default gen_random_uuid(),booking uuid references orders,source text unique,units int,amount bigint,original uuid references ledger,at timestamptz default now());
+CREATE UNIQUE INDEX IF NOT EXISTS one_posting ON ledger(booking) WHERE original IS NULL;
+CREATE TABLE IF NOT EXISTS waitlist(home uuid,pool text,actor uuid,PRIMARY KEY(home,pool));
+CREATE TABLE IF NOT EXISTS changes(id uuid PRIMARY KEY default gen_random_uuid(),booking uuid references orders,price bigint,spec text,terms text,state text default 'pending');
+COMMIT;

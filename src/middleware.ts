@@ -18,7 +18,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(signIn);
   }
 
-  if (request.nextUrl.pathname.startsWith("/admin") && user.role !== "admin") {
+  if (request.nextUrl.pathname.startsWith("/admin") && user.role !== "admin" && !(request.nextUrl.pathname === "/admin/buying" && user.role === "coordinator")) {
     const home = request.nextUrl.clone();
     home.pathname = "/sell";
     home.search = "";

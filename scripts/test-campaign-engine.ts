@@ -133,6 +133,8 @@ async function test() {
     id = s.id;
   const owner = actor("owner", org);
   assert.equal(view(b, owner, false, false).summary.members, 0);
+  assert.throws(() => write("coordinator", "verify", { id, reports: 2 }), /Sale unavailable/);
+  write("admin", "assignCoordinator", { id, coordinatorId: "coordinator" });
   write("coordinator", "verify", { id, reports: 2 });
   const summary = view(b, owner, false, false);
   assert.equal(summary.summary.members, 1);
@@ -509,55 +511,14 @@ async function test() {
     text: "Views: 120",
     messageId: "1",
   };
-  await assert.rejects(() => inbound(request(envelope, "")), /Access denied/);
-  await assert.rejects(() => inbound(request(envelope)), /Unknown mailbox/);
-  await transaction(key, (w) => {
-    w.campaigns!.sales[0].contactApproved = true;
-  });
-  await assert.rejects(
-    () => inbound(request({ ...envelope, from: "unknown@example.invalid" })),
-    /Sender mismatch/,
-  );
-  await assert.rejects(
-    () => inbound(request({ ...envelope, authenticated: false })),
-    /verified/,
-  );
-  assert.deepEqual(await inbound(request(envelope)), { received: true });
-  const read = () =>
-    transaction(key, (w) => structuredClone(w.campaigns!.sales[0]));
-  assert.equal((await read()).mail[0].delivery, "Retry");
-  await dispatch(4);
-  assert.equal(sent.length, 1);
-  assert.equal(sent[0].replyTo, s.aliases.seller);
-  assert.equal(sent[0].to, b.agents[0].email);
-  assert.deepEqual(await inbound(request(envelope)), { duplicate: true });
-  assert.equal(sent.length, 1);
-  await inbound(
-    request({
-      ...envelope,
-      messageId: "2",
-      from: b.agents[0].email,
-      to: s.aliases.seller,
-    }),
-  );
-  assert.equal(sent[1].to, s.contact);
-  assert.equal(sent[1].replyTo, s.aliases.agent);
-  for (const m of (await read()).mail) {
-    assert.equal(m.facts.source, "AI");
-    assert.deepEqual(m.facts.fields, { Views: "120" });
-    assert.equal(m.delivery, "Relayed");
-  }
-  await transaction(key, (w) => {
-    w.campaigns!.sales[0].nextCheck = dates(now, -1);
-  });
+  // Bearer-only mail was retired. The signed protocol, retries and participant
+  // verification run in test-bridge-transport and test-bridge-roundtrip.
+  await assert.rejects(() => inbound(request(envelope)), /Relay disabled/);
+  const read = () => transaction(key, (w) => structuredClone(w.campaigns!.sales[0]));
   await assert.rejects(() => schedule(request({}, "")), /Access denied/);
   await schedule(request({}));
   await schedule(request({}));
-  assert.equal(sent.length, 5);
-  assert.equal(
-    sent.filter((m) => m.subject === "Campaign performance check").length,
-    1,
-  );
+  assert.equal(sent.length, 0);
   process.env.CAMPAIGN_METRICS_SECRET = secret;
   const sample = {
     id,
@@ -584,7 +545,7 @@ async function test() {
     "PASS signed metrics feed, chronological updates and deduplication",
   );
   console.log(
-    "PASS stubbed two-way relay, sender validation, duplicate suppression, retry, extraction validation and scheduled summary",
+    "PASS legacy ingress stays disabled and cron does not forward mail",
   );
 }
 test().catch((e) => {

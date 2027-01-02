@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useRef, FormEvent } from "react";
 import { usePathname } from "next/navigation";
+import { Offer, Receipt } from "./Shopping";
 import Link from "next/link";
 import SettledLogo from "@/components/common/SettledLogo";
 import s from "./member.module.scss";
@@ -300,7 +301,11 @@ export default function Members() {
       )}
       {me &&
         !join &&
-        (path === "/members/compare" && me.compare ? (
+        (path.startsWith("/buy/") ? (
+          <Offer me={me} send={send} refId={path.split("/")[2]} />
+        ) : path.startsWith("/orders/") ? (
+          <Receipt me={me} send={send} refId={path.split("/")[2]} />
+        ) : path === "/members/compare" && me.compare ? (
           <Comparison me={me} send={send} />
         ) : (
           <>
@@ -311,6 +316,24 @@ export default function Members() {
               <h2>{money(me.savings || 0)}</h2>Only completed, paid purchases
               count. Refunds reduce the total.
             </article>
+            {me.orders.map((o: Row) => (
+              <section key={o.id}>
+                <small>
+                  {o.state} · {when(o.snapshot.starts)}
+                </small>
+                <h2>{o.snapshot.spec}</h2>
+                <Link href={"/orders/" + o.id}>
+                  Receipt and support · {money(o.units * o.price)}
+                </Link>
+              </section>
+            ))}
+            {me.requests.map((r: Row) => (
+              <p key={r.pool}>
+                <Link href={"/buy/" + r.pool}>
+                  {r.pool} · {r.units} · {r.state}
+                </Link>
+              </p>
+            ))}
             {me.offers.length === 0 && (
               <p>
                 Use an invitation from your organisation or request a category

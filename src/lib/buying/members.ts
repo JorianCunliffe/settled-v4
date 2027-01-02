@@ -1,3 +1,4 @@
+import { purchases } from "./orders";
 import { z } from "zod";
 import { randomInt } from "node:crypto";
 import {
@@ -444,6 +445,7 @@ export async function members(c: Context) {
     );
     return {
       affiliations,
+      ...(await purchases(c)),
       offers,
       cases: await c.rows(
         "select id,booking,kind,status,due,remedy from cases where actor=$1",

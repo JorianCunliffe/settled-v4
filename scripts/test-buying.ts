@@ -147,7 +147,143 @@ async function test() {
   });
   assert.equal((await call(22, "GET me")).comparisons.length, 0);
   console.log("T02 claim race, host overlap, private T08 quote OK");
-  // ORDER_TESTS
+  await grants(0, "finance", pool);
+  const req = {
+    area,
+    host,
+    units: 2,
+    dates: "weekdays",
+    state: "interested",
+    revision: 0,
+  };
+  for (let i = 1; i <= 10; i++)
+    await call(i, "PUT requests/" + pool, {
+      ...req,
+      host: i <= 7 ? host : "south",
+    }).catch(async (e) => {
+      if (i < 8) throw e;
+      await claim(i, "south");
+      await call(i, "PUT requests/" + pool, { ...req, host: "south" });
+    });
+  for (let i = 1; i <= 2; i++)
+    await call(i, "PUT requests/" + pool, {
+      ...req,
+      host: "south",
+      revision: 1,
+    });
+  assert.deepEqual((await call(0, "GET pools/" + pool)).demand, {
+    homes: 10,
+    units: 20,
+  });
+  await assert.rejects(call(1, "PUT requests/" + pool, req));
+  await assert.rejects(
+    call(11, "PUT requests/" + pool, { ...req, area: "4000" }),
+  );
+  const bid = {
+    supplier: "service",
+    name: "Fixture supplier",
+    contact: "test@example.invalid",
+    checks: evidence,
+    evidence,
+    spec,
+    area,
+    includes: "service",
+    excludes: "parts",
+    tax: 1000,
+    travel: 0,
+    installation: 0,
+    price: 11000,
+    extra: 0,
+    until: at(5),
+    slots: [{ id: "last", starts: at(6), units: 2 }],
+    cancel: "Cancel before service",
+    honour: true,
+    address: false,
+  };
+  const path = "pools/" + pool + "/";
+  await assert.rejects(staff(path + "bids", { ...bid, extra: 500 }));
+  const selected = await staff(path + "bids", bid);
+  for (const price of [15000, 13500])
+    await staff(path + "baseline", {
+      price,
+      spec,
+      asOf: at(-1),
+      expires: until,
+      evidence,
+      delivered: true,
+      available: true,
+      host: price === 13500 ? host : undefined,
+    });
+  const publish = {
+    bid: selected.id,
+    reason: "test",
+    approval: evidence,
+    allocation: "first accepted",
+    terms: "Pay supplier after service",
+    closes: at(1),
+    revision: 0,
+  };
+  await staff(path + "publish", publish);
+  const booking = {
+    host,
+    pool,
+    revision: 1,
+    slot: "last",
+    units: 2,
+    amount: 22000,
+    accepted: true,
+  };
+  await assert.rejects(call(1, "POST orders", { ...booking, revision: 0 }));
+  console.log("T03 10 homes, 20 units, stale revision rejected");
+  const race = await Promise.allSettled(
+    Array.from({ length: 20 }, (_, i) =>
+      call(i + 1, "POST orders", booking, "last-slot"),
+    ),
+  );
+  const won = race.findIndex((x) => x.status === "fulfilled") + 1;
+  assert.ok(won, JSON.stringify(race[0]));
+  assert.equal(race.filter((x) => x.status === "fulfilled").length, 1);
+  const order = await call(won, "POST orders", booking, "last-slot");
+  await assert.rejects(
+    call(won, "POST orders", { ...booking, units: 1 }, "last-slot"),
+  );
+  assert.equal(
+    (await rows("select * from buying.outbox where purpose='confirmation'"))
+      .length,
+    1,
+  );
+  assert.equal(
+    (await rows("select * from buying.outbox where purpose='supplier'")).length,
+    1,
+  );
+  assert.equal((await call(22, "GET me")).orders.length, 0);
+  console.log("T04 one winner and confirmation", order.id);
+  const event = (kind: string, units = 2, event = kind) =>
+    staff("orders/" + order.id + "/events", {
+      event,
+      kind,
+      proof: kind,
+      occurred: at(0),
+      units,
+      amount: units * 11000,
+    });
+  const total = async () => (await call(won, "GET me")).savings;
+  await event("payment");
+  assert.equal(await total(), 0);
+  await event("completion");
+  assert.equal(await total(), 5000);
+  await event("refund", 1);
+  await event("refund", 1);
+  await event("refund", 1, "duplicate");
+  assert.equal(await total(), 2500);
+  await event("bounce");
+  await event("bounce");
+  assert.equal(
+    (await rows("select * from buying.cases where kind='bounce'")).length,
+    1,
+  );
+  console.log("T05 ledger 0 → 5000 → 2500 cents, one bounce task");
+  // VALUE_TESTS
 }
 test().then(
   () => process.exit(0),

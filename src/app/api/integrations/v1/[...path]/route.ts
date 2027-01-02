@@ -4,7 +4,7 @@ import {
   sessionCookieName,
   verifySessionToken,
   isDemoMode,
-} from "@/lib/session";
+} from "@/lib/server-session";
 import { getBearerToken, verifyAuthToken, findUserById } from "@/lib/auth";
 import {
   canonical,

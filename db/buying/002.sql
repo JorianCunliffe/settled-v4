@@ -1,0 +1,17 @@
+BEGIN;
+SET LOCAL search_path=buying,pg_catalog;
+CREATE TABLE IF NOT EXISTS pools(id text PRIMARY KEY,category text,spec text,area text,window_from timestamptz,window_to timestamptz,terms text,state text default 'interest',revision int default 0, UNIQUE(category,spec,area,window_from,window_to));
+CREATE TABLE IF NOT EXISTS sponsors(pool text references pools,host text references hosts,enabled boolean default true,PRIMARY KEY(pool,host));
+CREATE TABLE IF NOT EXISTS trials(id text PRIMARY KEY,host text, pool text, experiment text,channel text, protocol text);
+CREATE TABLE IF NOT EXISTS placements(id uuid PRIMARY KEY default gen_random_uuid(),digest text unique,host text references hosts,pool text references pools,channel text,trial text references trials,subject text,arm text,until_at timestamptz,claimant uuid,assigned timestamptz default now(),delivery text default 'unknown',UNIQUE(trial,subject));
+CREATE TABLE IF NOT EXISTS proofs(digest text PRIMARY KEY,host text references hosts,until_at timestamptz,claimant uuid,approved_for uuid,evidence text);
+CREATE TABLE IF NOT EXISTS households(actor uuid PRIMARY KEY references accounts,home uuid NOT NULL default gen_random_uuid(),since timestamptz default now());
+CREATE TABLE IF NOT EXISTS household_invites(digest text PRIMARY KEY,home uuid,until_at timestamptz);
+CREATE TABLE IF NOT EXISTS affiliations(actor uuid references accounts,host text references hosts,until_at timestamptz,placement uuid references placements,PRIMARY KEY(actor,host));
+CREATE TABLE IF NOT EXISTS activations(home uuid PRIMARY KEY,placement uuid references placements,at timestamptz default now());
+CREATE TABLE IF NOT EXISTS events(id uuid PRIMARY KEY default gen_random_uuid(),home uuid,placement uuid,kind text,source text,at timestamptz default now(),unique(kind,source));
+CREATE TABLE IF NOT EXISTS choices(id bigint generated always as identity PRIMARY KEY,actor uuid,purpose text,allowed boolean,version text,at timestamptz default now());
+CREATE TABLE IF NOT EXISTS cases(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),actor uuid,scope text,booking uuid,kind text,details text,owner text,status text default 'open',due timestamptz default now()+interval '1 day',remedy text,source text unique);
+CREATE TABLE IF NOT EXISTS outbox(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),actor uuid,purpose text,source text unique,booking uuid,status text default 'waiting',attempts int default 0, due timestamptz default now());
+CREATE TABLE IF NOT EXISTS comparisons(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),actor uuid,quotes jsonb,previous uuid references comparisons,at timestamptz default now());
+COMMIT;

@@ -12,7 +12,7 @@ import {
   setStoredTask,
 } from "@/lib/seller-journey-db";
 import { isJourneyState, loadStageContent } from "@/lib/stage-content-db";
-import { isDemoMode, sessionCookieName, verifySessionToken } from "@/lib/session";
+import { isDemoMode, sessionCookieName, verifySessionToken } from "@/lib/server-session";
 
 export async function GET(request: NextRequest) {
   try {

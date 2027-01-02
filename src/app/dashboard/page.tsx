@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { sessionCookieName, verifySessionToken } from "@/lib/session";
+import { sessionCookieName, verifySessionToken } from "@/lib/server-session";
 import Dashboard from "@/components/campaigns/Dashboard";
 export const metadata = {
   title: "Campaign dashboard | Settled",

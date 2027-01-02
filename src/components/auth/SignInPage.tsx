@@ -11,9 +11,13 @@ const NO_ORGANISATION = "none";
 function SignInForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const from = searchParams.get("from") ?? "/sell";
+  const target = searchParams.get("from") ?? "";
+  const from = /^\/(?!\/)[a-zA-Z0-9_/?=&-]*$/.test(target) ? target : "/sell";
+  const buying = /^\/(members|buy|join|orders)(\/|$)/.test(from);
 
   const [step, setStep] = useState<"phone" | "code">("phone");
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
   const [organisationId, setOrganisationId] = useState<string>(NO_ORGANISATION);
@@ -23,6 +27,7 @@ function SignInForm() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (buying) return;
     fetch("/api/member-organisations")
       .then((response) => response.json())
       .then((payload: { organisations?: MemberOrganisation[] }) => {
@@ -31,11 +36,14 @@ function SignInForm() {
       .catch(() => {
         // The organisation picker just stays empty if the list can't load.
       });
-  }, []);
+  }, [buying]);
 
-  const selectedOrganisation = organisations.find((org) => org.id === organisationId);
+  const selectedOrganisation = organisations.find(
+    (org) => org.id === organisationId,
+  );
   const requiresPayment =
-    organisationId === NO_ORGANISATION || (selectedOrganisation && !selectedOrganisation.partner);
+    organisationId === NO_ORGANISATION ||
+    (selectedOrganisation && !selectedOrganisation.partner);
 
   const handleStart = async (event: FormEvent) => {
     event.preventDefault();
@@ -56,7 +64,11 @@ function SignInForm() {
 
       setStep("code");
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : "Unable to send the code.");
+      setError(
+        nextError instanceof Error
+          ? nextError.message
+          : "Unable to send the code.",
+      );
     } finally {
       setIsWorking(false);
     }
@@ -75,7 +87,8 @@ function SignInForm() {
           phone,
           code,
           name,
-          organisationId: organisationId === NO_ORGANISATION ? null : organisationId,
+          organisationId:
+            organisationId === NO_ORGANISATION ? undefined : organisationId,
         }),
       });
       const payload = (await response.json()) as { message?: string };
@@ -87,7 +100,11 @@ function SignInForm() {
       router.push(from);
       router.refresh();
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : "Unable to verify the code.");
+      setError(
+        nextError instanceof Error
+          ? nextError.message
+          : "Unable to verify the code.",
+      );
     } finally {
       setIsWorking(false);
     }
@@ -109,6 +126,7 @@ function SignInForm() {
             <label className={styles.field}>
               <span>Mobile number</span>
               <input
+                disabled={!ready}
                 autoComplete="tel"
                 inputMode="tel"
                 placeholder="0400 123 456"
@@ -126,30 +144,53 @@ function SignInForm() {
                 onChange={(e) => setName(e.target.value)}
               />
             </label>
-            <label className={styles.field}>
-              <span>Professional organisation or union</span>
-              <select value={organisationId} onChange={(e) => setOrganisationId(e.target.value)}>
-                <option value={NO_ORGANISATION}>I&apos;m not a member of an organisation</option>
-                {organisations.map((org) => (
-                  <option key={org.id} value={org.id}>
-                    {org.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {from === "/reports" ? (
-              <p className={styles.partnerNote}>Every signed-in account can use property reports. No membership or subscription required for CMAs.</p>
-            ) : requiresPayment ? (
-              <p className={styles.paymentNote}>
-                Members of partner organisations use Settled free. Without a partner membership,
-                Settled is <strong>$99/month</strong> — billing is set up after sign-in.
+            {buying ? (
+              <p>
+                Free for eligible members. Your invitation is saved on this
+                device. Verify membership after sign-in.
               </p>
             ) : (
-              <p className={styles.partnerNote}>
-                {selectedOrganisation?.name} is a Settled partner — membership includes free access.
-              </p>
+              <>
+                <label className={styles.field}>
+                  <span>Professional organisation or union</span>
+                  <select
+                    value={organisationId}
+                    onChange={(e) => setOrganisationId(e.target.value)}
+                  >
+                    <option value={NO_ORGANISATION}>
+                      I&apos;m not a member of an organisation
+                    </option>
+                    {organisations.map((org) => (
+                      <option key={org.id} value={org.id}>
+                        {org.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {from === "/reports" ? (
+                  <p className={styles.partnerNote}>
+                    Every signed-in account can use property reports. No
+                    membership or subscription required for CMAs.
+                  </p>
+                ) : requiresPayment ? (
+                  <p className={styles.paymentNote}>
+                    Members of partner organisations use Settled free. Without a
+                    partner membership, Settled is <strong>$99/month</strong> —
+                    billing is set up after sign-in.
+                  </p>
+                ) : (
+                  <p className={styles.partnerNote}>
+                    {selectedOrganisation?.name} is a Settled partner —
+                    membership includes free access.
+                  </p>
+                )}
+              </>
             )}
-            <button className={styles.submit} disabled={isWorking} type="submit">
+            <button
+              className={styles.submit}
+              disabled={!ready || !phone.trim() || isWorking}
+              type="submit"
+            >
               {isWorking ? "Sending..." : "Text me a code"}
             </button>
           </form>
@@ -169,7 +210,11 @@ function SignInForm() {
                 onChange={(e) => setCode(e.target.value)}
               />
             </label>
-            <button className={styles.submit} disabled={isWorking} type="submit">
+            <button
+              className={styles.submit}
+              disabled={isWorking}
+              type="submit"
+            >
               {isWorking ? "Verifying..." : "Verify & sign in"}
             </button>
             <button
@@ -192,8 +237,14 @@ function SignInForm() {
   );
 }
 
-export default function SignInPage({ demo, from }: { demo: boolean; from?: string }) {
-  if (demo) {
+export default function SignInPage({
+  demo,
+  from,
+}: {
+  demo: boolean;
+  from?: string;
+}) {
+  if (demo && !/^\/(members|buy|join|orders)(\/|$)/.test(from || "")) {
     return (
       <main className={styles.page}>
         <div className={styles.card}>
@@ -201,9 +252,23 @@ export default function SignInPage({ demo, from }: { demo: boolean; from?: strin
             <SettledLogo priority width={160} height={80} />
           </div>
           <h1>Sign in to Settled</h1>
-          <p className={styles.subtitle}>{from?.startsWith("/dashboard") ? "Explore the campaign dashboards in a private demo. All mail stays inside Settled." : from === "/reports" ? "Preview property reports with a private demo session." : "Explore a sample sale as the demo seller."}</p>
-          <form className={styles.form} action={"/api/auth/demo?from=" + encodeURIComponent(from || "/sell")} method="post">
-            <button className={styles.submit} type="submit">Get me in</button>
+          <p className={styles.subtitle}>
+            {from?.startsWith("/dashboard")
+              ? "Explore the campaign dashboards in a private demo. All mail stays inside Settled."
+              : from === "/reports"
+                ? "Preview property reports with a private demo session."
+                : "Explore a sample sale as the demo seller."}
+          </p>
+          <form
+            className={styles.form}
+            action={
+              "/api/auth/demo?from=" + encodeURIComponent(from || "/sell")
+            }
+            method="post"
+          >
+            <button className={styles.submit} type="submit">
+              Get me in
+            </button>
           </form>
         </div>
       </main>

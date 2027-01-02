@@ -1,3 +1,4 @@
+import { calculateTerms } from "./terms";
 import {
   bridgeBlocks,
   processMail,
@@ -357,6 +358,15 @@ export function view(
     staff || owner
       ? groups.map((g) => ({
           ...g,
+          policies: [
+            ...new Set(
+              data
+                .filter((s) => s.org === g.id && s.sold?.rule)
+                .map(
+                  (s) => s.sold!.rule!.version + " · " + s.sold!.rule!.basis,
+                ),
+            ),
+          ],
           summary: summaryFor(data.filter((s) => s.org === g.id && s.verified)),
         }))
       : [];
@@ -366,12 +376,15 @@ export function view(
       ? data
       : data.map((s) => ({
           ...s,
+          feeRule: undefined,
           member: "",
           sellerId: "",
           contact: "",
           sold: s.sold
             ? {
                 ...s.sold,
+                rule: undefined,
+                verifiedAtCalculation: undefined,
                 fee: 0,
                 benefit: 0,
                 rate: 0,
@@ -423,6 +436,8 @@ export function view(
               saving,
               rate,
               total: commission?.total,
+              basis: s.sold.rule?.basis,
+              version: s.sold.rule?.version,
             },
           ];
         })
@@ -954,12 +969,20 @@ export function mutate(
         "Use a realestate.com.au or Domain URL.",
       );
       const saving = num(p, "saving");
-      const terms = settlement(
-        accepted.amount,
-        !!s.direct,
-        !!s.org && s.verified,
-        s.direct ? 100 : agencyBasisPoints(p),
-      );
+      const terms =
+        s.feeRule && !demo && !s.direct
+          ? calculateTerms(
+              accepted.amount,
+              false,
+              !!s.org && s.verified,
+              s.feeRule,
+            )
+          : settlement(
+              accepted.amount,
+              !!s.direct,
+              !!s.org && s.verified,
+              s.direct ? 100 : agencyBasisPoints(p),
+            );
       s.sold = {
         price: accepted.amount,
         date,

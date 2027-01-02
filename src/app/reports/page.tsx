@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { sessionCookieName, verifySessionToken } from "@/lib/session";
+import { sessionCookieName, verifySessionToken } from "@/lib/server-session";
 import Reports from "@/components/integrations/Reports";
 import { Shell } from "@/components/integrations/Shell";
 export const metadata = { title: "Property reports | Settled" };

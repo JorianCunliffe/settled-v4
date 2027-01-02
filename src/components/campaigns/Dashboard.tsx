@@ -213,8 +213,10 @@ function Setup({ d, send }: { d: Data; send: Submit }) {
               {g.name}
               <small>
                 {!d.demo && <small>Owner access ID · {g.id}</small>}
-                {g.summary.members} verified · {g.summary.closed} settled · 10%
-                of agent commissions · 25% of direct commissions
+                {g.summary.members} verified · {g.summary.closed} settled ·{" "}
+                {g.policies?.length
+                  ? g.policies.join(", ")
+                  : "10% of agent commissions · 25% of direct commissions"}
               </small>
             </div>
             <Financial d={d} metric="benefit" org={g.id}>
@@ -552,7 +554,12 @@ function Portfolio({
   );
 }
 type Detail = Context & { s: Campaign };
-function Workflow({ d, send, s, openEmail }: Detail & { openEmail: () => void }) {
+function Workflow({
+  d,
+  send,
+  s,
+  openEmail,
+}: Detail & { openEmail: () => void }) {
   const j = s.journey,
     stage = j.currentState;
   const awaitingReview =
@@ -578,14 +585,23 @@ function Workflow({ d, send, s, openEmail }: Detail & { openEmail: () => void })
             </span>
           </div>
           <p>{awaitingReview ? finalPrompt : nextAction(s)}</p>
-          {!s.direct && (pendingMail || s.bridge?.photo || stage === "prep_in_progress") && (
-            <div className={css.between}>
-              <button className={css.secondary} onClick={openEmail}>
-                {pendingMail ? "Continue in property mailbox" : "Open property mailbox"}
-              </button>
-              {pendingMail && <small>Complete the outstanding photography step before moving on.</small>}
-            </div>
-          )}
+          {!s.direct &&
+            (pendingMail ||
+              s.bridge?.photo ||
+              stage === "prep_in_progress") && (
+              <div className={css.between}>
+                <button className={css.secondary} onClick={openEmail}>
+                  {pendingMail
+                    ? "Continue in property mailbox"
+                    : "Open property mailbox"}
+                </button>
+                {pendingMail && (
+                  <small>
+                    Complete the outstanding photography step before moving on.
+                  </small>
+                )}
+              </div>
+            )}
           {tasks.map((t) => (
             <div className={css.line} key={t.title}>
               <span>
@@ -596,7 +612,9 @@ function Workflow({ d, send, s, openEmail }: Detail & { openEmail: () => void })
               {!t.done && t.owner === d.role && (
                 <button
                   className={css.secondary}
-                  disabled={bridgeBlocks(s, t) || (awaitingReview && mine.length === 1)}
+                  disabled={
+                    bridgeBlocks(s, t) || (awaitingReview && mine.length === 1)
+                  }
                   onClick={() => send("task", { title: t.title })}
                 >
                   Done
@@ -613,50 +631,55 @@ function Workflow({ d, send, s, openEmail }: Detail & { openEmail: () => void })
               Complete my tasks
             </button>
           )}
-          {!pendingMail && moves.map((move) => (
-            <details
-              key={move.to}
-              open={
-                move.to !== "intake" &&
-                !(stage === "under_offer" && move.to === "live_on_portals")
-              }
-            >
-              <summary>{move.label}</summary>
-              <Form
-                kind="move"
-                send={send}
-                title={"Confirm · " + move.label}
-                extra={{ to: move.to }}
+          {!pendingMail &&
+            moves.map((move) => (
+              <details
+                key={move.to}
+                open={
+                  move.to !== "intake" &&
+                  !(stage === "under_offer" && move.to === "live_on_portals")
+                }
               >
-                <Field
-                  name="reason"
-                  label="Progress or cause of delay"
-                  optional
-                />
-                {move.to === "settled" && (
-                  <>
-                    <Field name="date" label="Reported sold date" type="date" />
-                    <Field
-                      name="source"
-                      label="Source URL"
-                      type="url"
-                      optional
-                    />
-                    {s.direct ? (
-                      <p>Direct commission · 1% of sale price</p>
-                    ) : (
-                      <CommissionField />
-                    )}
-                    <Field
-                      name="saving"
-                      label="Member saving ($)"
-                      type="number"
-                    />
-                  </>
-                )}
-              </Form>
-            </details>
-          ))}
+                <summary>{move.label}</summary>
+                <Form
+                  kind="move"
+                  send={send}
+                  title={"Confirm · " + move.label}
+                  extra={{ to: move.to }}
+                >
+                  <Field
+                    name="reason"
+                    label="Progress or cause of delay"
+                    optional
+                  />
+                  {move.to === "settled" && (
+                    <>
+                      <Field
+                        name="date"
+                        label="Reported sold date"
+                        type="date"
+                      />
+                      <Field
+                        name="source"
+                        label="Source URL"
+                        type="url"
+                        optional
+                      />
+                      {s.direct ? (
+                        <p>Direct commission · 1% of sale price</p>
+                      ) : (
+                        <CommissionField />
+                      )}
+                      <Field
+                        name="saving"
+                        label="Member saving ($)"
+                        type="number"
+                      />
+                    </>
+                  )}
+                </Form>
+              </details>
+            ))}
         </section>
         <section>
           <h2>Sale details</h2>
@@ -976,7 +999,13 @@ function CampaignTab({ d, s, send }: Detail) {
     </>
   );
 }
-export default function Dashboard({ start, saleId = "" }: { start: string; saleId?:string }) {
+export default function Dashboard({
+  start,
+  saleId = "",
+}: {
+  start: string;
+  saleId?: string;
+}) {
   const [d, set] = useState<Data>();
   const [selected, select] = useState("");
   const [panel, show] = useState("Sales");
@@ -1023,9 +1052,11 @@ export default function Dashboard({ start, saleId = "" }: { start: string; saleI
       show(
         found
           ? preview
-            ? view === "bridge" ? "Email" : view === "negotiation"
-              ? "Campaign"
-              : "Journey"
+            ? view === "bridge"
+              ? "Email"
+              : view === "negotiation"
+                ? "Campaign"
+                : "Journey"
             : action?.kind === "start"
               ? "Journey"
               : tab
@@ -1048,8 +1079,8 @@ export default function Dashboard({ start, saleId = "" }: { start: string; saleI
     }
   }
   useEffect(() => {
-    void load(start,"",undefined,saleId,saleId?"Journey":"Sales");
-  }, [start,saleId]); // eslint-disable-line react-hooks/exhaustive-deps
+    void load(start, "", undefined, saleId, saleId ? "Journey" : "Sales");
+  }, [start, saleId]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!d)
     return (
       <main className={css.page}>
@@ -1190,7 +1221,9 @@ export default function Dashboard({ start, saleId = "" }: { start: string; saleI
           </div>
           <div className={css.filters}>
             {!d.demo && d.role === "admin" && !s && (
-              <Link className={css.secondary} href="/mail-setup">Set up email</Link>
+              <Link className={css.secondary} href="/mail-setup">
+                Set up email
+              </Link>
             )}
             {d.demo && !s && !owner && (
               <button onClick={() => load("bridge")}>Try email bridge</button>
@@ -1245,7 +1278,11 @@ export default function Dashboard({ start, saleId = "" }: { start: string; saleI
         )}
         <div
           key={
-            (panel === "Email" ? "mailbox" : selected || panel === "Directory" ? d.version : "overview") +
+            (panel === "Email"
+              ? "mailbox"
+              : selected || panel === "Directory"
+                ? d.version
+                : "overview") +
             "-" +
             d.role +
             "-" +

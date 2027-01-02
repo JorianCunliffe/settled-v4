@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isDemoMode, sessionCookieName, verifySessionToken } from "@/lib/session";
+import { isDemoMode, sessionCookieName, verifySessionToken } from "@/lib/server-session";
 
 export async function GET(request: NextRequest) {
   const token = request.cookies.get(sessionCookieName)?.value;

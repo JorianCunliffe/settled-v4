@@ -1,3 +1,4 @@
+import { organisationAccess } from "@/lib/organisation-access";
 import { NextRequest, NextResponse } from "next/server";
 import {
   deleteMemberOrganisation,
@@ -5,7 +6,12 @@ import {
   validateOrganisationInput,
 } from "@/lib/member-organisations-db";
 
-export async function PUT(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PUT(
+  request: NextRequest,
+  { params }: { params: { id: string } },
+) {
+  const denied = await organisationAccess(request);
+  if (denied) return denied;
   const body = (await request.json()) as unknown;
   const validated = validateOrganisationInput(body);
 
@@ -17,30 +23,41 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
     const payload = await updateMemberOrganisation(params.id, validated);
 
     if (!payload) {
-      return NextResponse.json({ message: "Organisation not found." }, { status: 404 });
+      return NextResponse.json(
+        { message: "Organisation not found." },
+        { status: 404 },
+      );
     }
 
     return NextResponse.json(payload);
   } catch (error) {
     return NextResponse.json(
-      { message: error instanceof Error ? error.message : "Unable to update organisation." },
+      { message: "Unable to update organisation." },
       { status: 500 },
     );
   }
 }
 
-export async function DELETE(_request: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: { id: string } },
+) {
+  const denied = await organisationAccess(request);
+  if (denied) return denied;
   try {
     const payload = await deleteMemberOrganisation(params.id);
 
     if (!payload) {
-      return NextResponse.json({ message: "Organisation not found." }, { status: 404 });
+      return NextResponse.json(
+        { message: "Organisation not found." },
+        { status: 404 },
+      );
     }
 
     return NextResponse.json(payload);
   } catch (error) {
     return NextResponse.json(
-      { message: error instanceof Error ? error.message : "Unable to delete organisation." },
+      { message: "Unable to delete organisation." },
       { status: 500 },
     );
   }

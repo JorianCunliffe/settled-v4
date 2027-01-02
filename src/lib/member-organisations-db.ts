@@ -93,24 +93,10 @@ async function ensureSchema() {
       type TEXT NOT NULL,
       partner BOOLEAN NOT NULL DEFAULT FALSE,
       notes TEXT NOT NULL DEFAULT '',
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      archived_at TIMESTAMPTZ
     )
   `);
-
-  const existing = await pool.query("SELECT COUNT(*)::int AS count FROM member_organisations");
-
-  if (existing.rows[0]?.count === 0) {
-    for (const org of seedOrganisations) {
-      await pool.query(
-        `
-          INSERT INTO member_organisations (id, name, type, partner, notes)
-          VALUES ($1, $2, $3, $4, $5)
-          ON CONFLICT (id) DO NOTHING
-        `,
-        [org.id, org.name, org.type, org.partner, org.notes],
-      );
-    }
-  }
 
   globalThis.memberOrganisationsSchemaReady = true;
 }
@@ -125,9 +111,11 @@ export async function listMemberOrganisations(): Promise<MemberOrganisationsPayl
     return { organisations, persistence: "memory" };
   }
 
-  await ensureSchema();
+  // Directory reads must also work before the optional archive migration.
+  const installed = await pool.query("SELECT to_regclass('public.member_organisations') AS relation");
+  if (!installed.rows[0].relation) return { organisations: [], persistence: "database" };
   const result = await pool.query<OrganisationRow>(
-    "SELECT id, name, type, partner, notes, created_at FROM member_organisations ORDER BY name ASC",
+    "SELECT id, name, type, partner, notes, created_at FROM public.member_organisations o WHERE to_jsonb(o)->>'archived_at' IS NULL ORDER BY name ASC",
   );
 
   return {
@@ -248,7 +236,7 @@ export async function deleteMemberOrganisation(
   }
 
   await ensureSchema();
-  const result = await pool.query("DELETE FROM member_organisations WHERE id = $1", [id]);
+  const result = await pool.query("UPDATE member_organisations SET archived_at=now() WHERE id = $1", [id]);
 
   if (result.rowCount === 0) {
     return null;

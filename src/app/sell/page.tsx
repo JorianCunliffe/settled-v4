@@ -4,7 +4,7 @@ import {
   demoSellerId,
   sessionCookieName,
   verifySessionToken,
-} from "@/lib/session";
+} from "@/lib/server-session";
 import { portalScope } from "@/lib/campaigns/portal";
 import SellerPortalPage from "@/components/seller-portal/SellerPortalPage";
 

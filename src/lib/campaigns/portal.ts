@@ -6,7 +6,7 @@ import {
   sessionCookieName,
   verifySessionToken,
   type SessionUser,
-} from "../session";
+} from "../server-session";
 import { stateMeta } from "../seller-journey";
 import { getJourneyPersistenceMode } from "../seller-journey-db";
 import type { NextRequest } from "next/server";

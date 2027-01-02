@@ -5,7 +5,7 @@ import {
   demoSellerId,
   sessionCookieName,
   verifySessionToken,
-} from "../session";
+} from "../server-session";
 import { portalNotes } from "./portal-feedback";
 import { upgradeDemoSales } from "./commission";
 import { cookies } from "next/headers";
@@ -281,9 +281,12 @@ export async function portal(req: Request) {
       "An equal or newer channel total is already on file.",
       409,
     );
+    // The authenticated feed can append stats only to the selected,
+    // assigned campaign. Leave human visibility rules unchanged.
+    check(sale.coordinatorId, "Assign a coordinator before syncing metrics.", 409);
     const actor: Actor = {
       role: "coordinator",
-      id: "portal",
+      id: sale.coordinatorId,
       scope: "",
       demo: false,
     };

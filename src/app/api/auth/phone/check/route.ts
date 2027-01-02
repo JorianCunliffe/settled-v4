@@ -8,39 +8,8 @@ import {
 } from "@/lib/session";
 import { buildSessionUser, upsertUserByPhone } from "@/lib/users-db";
 
-async function verifyWithTwilio(phone: string, code: string): Promise<boolean | string> {
-  const accountSid = process.env.TWILIO_ACCOUNT_SID;
-  const authToken = process.env.TWILIO_AUTH_TOKEN;
-  const serviceSid = process.env.TWILIO_VERIFY_SERVICE_SID;
-
-  if (!accountSid || !authToken || !serviceSid) {
-    return "SMS sign-in is not configured.";
-  }
-
-  try {
-    const response = await fetch(
-      `https://verify.twilio.com/v2/Services/${serviceSid}/VerificationCheck`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString("base64")}`,
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: new URLSearchParams({ To: phone, Code: code }),
-      },
-    );
-
-    if (!response.ok) {
-      return false;
-    }
-
-    const payload = (await response.json()) as { status?: string };
-    return payload.status === "approved";
-  } catch {
-    return "Unable to reach the SMS provider. Try again shortly.";
-  }
-}
-
+import { getPool } from "@/lib/seller-journey-db";
+import { verifyWithTwilio } from "@/lib/phone-verification";
 export async function POST(request: NextRequest) {
   const body = (await request.json()) as {
     phone?: string;
@@ -53,13 +22,21 @@ export async function POST(request: NextRequest) {
   const code = (body.code ?? "").trim();
 
   if (!phone || !code) {
-    return NextResponse.json({ message: "Phone and code are required." }, { status: 400 });
+    return NextResponse.json(
+      { message: "Phone and code are required." },
+      { status: 400 },
+    );
   }
 
   if (isDemoMode()) {
     return NextResponse.json({ message: "Use demo sign-in." }, { status: 400 });
   }
 
+  if (process.env.BUYING_IDENTITY === "true" && !getPool())
+    return NextResponse.json(
+      { message: "Sign-in unavailable." },
+      { status: 503 },
+    );
   const verified = await verifyWithTwilio(phone, code);
 
   if (typeof verified === "string") {
@@ -82,12 +59,15 @@ export async function POST(request: NextRequest) {
     const sessionUser = await buildSessionUser(user);
     const token = await createSessionToken(sessionUser);
 
-    const response = NextResponse.json({ user: sessionUser, demo: isDemoMode() });
+    const response = NextResponse.json({
+      user: sessionUser,
+      demo: isDemoMode(),
+    });
     response.cookies.set(sessionCookieName, token, sessionCookieOptions);
     return response;
   } catch (error) {
     return NextResponse.json(
-      { message: error instanceof Error ? error.message : "Unable to sign in." },
+      { message: "Unable to sign in." },
       { status: 500 },
     );
   }

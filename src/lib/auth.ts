@@ -1,3 +1,4 @@
+import { loginTable } from "./identity-table";
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "crypto";
 import { Pool, type PoolClient } from "pg";
 
@@ -48,7 +49,7 @@ type UserRow = {
 
 declare global {
   var authPool: Pool | undefined;
-  var authSchemaReady: boolean | undefined;
+  var authSchemaReady: string | undefined;
   var authMemoryStore: StoredUser[] | undefined;
 }
 
@@ -64,7 +65,9 @@ function getConnectionString(): string | null {
 }
 
 function getSecret() {
-  return process.env.JWT_SECRET ?? process.env.AUTH_SECRET ?? "settled-dev-secret";
+  return (
+    process.env.JWT_SECRET ?? process.env.AUTH_SECRET ?? "settled-dev-secret"
+  );
 }
 
 function getPool(): Pool | null {
@@ -88,12 +91,11 @@ function getPool(): Pool | null {
 }
 
 async function ensureSchema(client: PoolClient) {
-  if (globalThis.authSchemaReady) {
-    return;
-  }
+  if (globalThis.authSchemaReady) return globalThis.authSchemaReady;
+  const table = await loginTable(client, "email");
 
   await client.query(`
-    CREATE TABLE IF NOT EXISTS users (
+    CREATE TABLE IF NOT EXISTS ${table} (
       id SERIAL PRIMARY KEY,
       name TEXT NOT NULL,
       email TEXT NOT NULL UNIQUE,
@@ -108,7 +110,7 @@ async function ensureSchema(client: PoolClient) {
     )
   `);
 
-  globalThis.authSchemaReady = true;
+  return (globalThis.authSchemaReady = table);
 }
 
 function getMemoryStore() {
@@ -166,10 +168,15 @@ function verifyPassword(password: string, passwordHash: string) {
     return false;
   }
 
-  const candidate = Buffer.from(scryptSync(password, salt, 64).toString("hex"), "hex");
+  const candidate = Buffer.from(
+    scryptSync(password, salt, 64).toString("hex"),
+    "hex",
+  );
   const stored = Buffer.from(storedHash, "hex");
 
-  return candidate.length === stored.length && timingSafeEqual(candidate, stored);
+  return (
+    candidate.length === stored.length && timingSafeEqual(candidate, stored)
+  );
 }
 
 function base64Url(input: string | Buffer) {
@@ -206,7 +213,9 @@ export function verifyAuthToken(token: string | null): number | null {
   }
 
   try {
-    const decoded = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
+    const decoded = JSON.parse(
+      Buffer.from(payload, "base64url").toString("utf8"),
+    ) as {
       exp?: number;
       sub?: number;
     };
@@ -240,9 +249,9 @@ async function findUserByEmail(email: string): Promise<StoredUser | null> {
   const client = await pool.connect();
 
   try {
-    await ensureSchema(client);
+    const table = await ensureSchema(client);
     const result = await client.query<UserRow>(
-      "SELECT * FROM users WHERE lower(email) = lower($1)",
+      `SELECT * FROM ${table} WHERE lower(email) = lower($1)`,
       [email],
     );
     return result.rows[0] ? hydrateRow(result.rows[0]) : null;
@@ -262,10 +271,11 @@ export async function findUserById(id: number): Promise<AuthUser | null> {
   const client = await pool.connect();
 
   try {
-    await ensureSchema(client);
-    const result = await client.query<UserRow>("SELECT * FROM users WHERE id = $1", [
-      id,
-    ]);
+    const table = await ensureSchema(client);
+    const result = await client.query<UserRow>(
+      `SELECT * FROM ${table} WHERE id = $1`,
+      [id],
+    );
     return result.rows[0] ? toPublicUser(hydrateRow(result.rows[0])) : null;
   } finally {
     client.release();
@@ -306,10 +316,10 @@ export async function signup(input: SignupInput): Promise<AuthUser> {
   const client = await pool.connect();
 
   try {
-    await ensureSchema(client);
+    const table = await ensureSchema(client);
     const result = await client.query<UserRow>(
       `
-        INSERT INTO users (name, email, password_hash, terms_accepted)
+        INSERT INTO ${table} (name, email, password_hash, terms_accepted)
         VALUES ($1, $2, $3, $4)
         RETURNING *
       `,
@@ -360,10 +370,10 @@ export async function updateProfile(
   const client = await pool.connect();
 
   try {
-    await ensureSchema(client);
+    const table = await ensureSchema(client);
     const result = await client.query<UserRow>(
       `
-        UPDATE users
+        UPDATE ${table}
         SET
           first_name = $2,
           last_name = $3,

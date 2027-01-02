@@ -2,6 +2,7 @@
 import { useEffect, useState, useRef, FormEvent } from "react";
 import { usePathname } from "next/navigation";
 import { Offer, Receipt } from "./Shopping";
+import { Introduction, Extras } from "./Extras";
 import Link from "next/link";
 import SettledLogo from "@/components/common/SettledLogo";
 import s from "./member.module.scss";
@@ -134,6 +135,7 @@ function Comparison({ me, send }: { me: Row; send: Send }) {
       >
         Ask Settled for help
       </button>
+      {me.introductions && <Introduction me={me} send={send} />}
     </>
   );
 }
@@ -350,6 +352,7 @@ export default function Members() {
                 </Link>
               </p>
             ))}
+            <Extras me={me} send={send} />
             {me.pass && me.affiliations.length > 0 && (
               <section>
                 <h2>Add to wallet</h2>

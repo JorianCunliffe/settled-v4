@@ -27,6 +27,36 @@ async function test() {
       await pool.query(
         "create table users(id serial primary key,email text unique,name text,password_hash text,terms_accepted boolean,first_name text,last_name text,about text,phone_number text,created_at timestamptz default now(),updated_at timestamptz default now())",
       );
+    if (shape === "pair") {
+      await pool.query(
+        "insert into users values('returning-seller','+61400000025','Test seller','seller',null,'none',now())",
+      );
+      const { campaignTx, LIVE } = await import("../src/lib/campaigns/storage");
+      const { emptyBook } = await import("../src/lib/campaigns/model");
+      const { bridgeExample } = await import("../src/lib/campaigns/example");
+      const { communicate } = await import("../src/lib/campaigns/engine");
+      await campaignTx(LIVE, (w) => {
+        const book = (w.campaigns = emptyBook());
+        bridgeExample(book);
+        const sale = book.sales[0];
+        sale.sellerId = "returning-seller";
+        sale.journey.propertyAddress = "25 Synthetic Place";
+        sale.relayDisabled = true;
+        delete sale.bridgeExample;
+        communicate(
+          sale,
+          new Date().toISOString(),
+          "agent",
+          "Photographer options",
+          "Here are two photographers. Which do you prefer?\nA. Northlight Studio\nB. Coast Photography",
+          false,
+          undefined,
+          { mode: "auto" },
+        );
+        assert.equal(sale.bridge?.photo?.step, "choice");
+        console.log("Pre-migration seller and photography sale", sale.id);
+      });
+    }
     await pool.query(sql);
     const u = await upsertUserByPhone({ phone: "+61400000000" });
     const email = "seller@example.invalid",
@@ -39,7 +69,7 @@ async function test() {
     const snapshot = async () =>
       (await pool.query("select * from buying.accounts order by id")).rows;
     const before = await snapshot();
-    assert.equal(before.length, 2);
+    assert.equal(before.length, shape === "pair" ? 3 : 2);
     await pool.query(sql);
     assert.deepEqual(await snapshot(), before);
     assert.equal(

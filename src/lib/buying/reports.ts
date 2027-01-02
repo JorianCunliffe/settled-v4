@@ -39,6 +39,26 @@ export function summary(facts: Fact[], now = Date.now()) {
     costs = total("costs");
   return {
     assigned: facts.length,
+    refused: facts.filter((x) => x.delivery === "refused").length,
+    failed: facts.filter((x) => x.delivery === "failed").length,
+    funnel: Object.fromEntries(
+      [
+        "visit",
+        "phone",
+        "eligible",
+        "pass_request",
+        "pass_issued",
+        "pass_saved",
+        "pass_open",
+        "request",
+        "order",
+        "completion",
+        "refund",
+      ].map((kind) => [
+        kind,
+        facts.filter((f) => f.events.some((e) => e.kind === kind)).length,
+      ]),
+    ),
     unknown: facts.filter((x) => x.delivery === "unknown").length,
     delivered: facts.filter((x) => x.delivery === "delivered").length,
     activated: homes.length,

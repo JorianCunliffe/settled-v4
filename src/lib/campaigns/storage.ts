@@ -130,11 +130,12 @@ function privateFiles(
 // Retain the workspace lock for cross-sale identity and version checks. Split
 // managed sales lazily, atomically with the index, only when relay is configured.
 // Demos never migrate. Once split, continue reading the same rows even if paused.
-export function campaignTx<T>(
+export async function campaignTx<T>(
   owner: string,
   fn: (w: Workspace, files: PrivateFiles) => T | Promise<T>,
+  enclosing?: PoolClient,
 ) {
-  return transaction(owner, async (w, c) => {
+  const apply = async (w: Workspace, c?: PoolClient) => {
     const files = privateFiles(owner, w, c);
     if (
       !c ||
@@ -195,5 +196,18 @@ export function campaignTx<T>(
       w.campaigns = { ...w.campaigns, sales: [] };
     }
     return result;
-  });
+  };
+  if (!enclosing) return transaction(owner, apply);
+  const { rows } = await enclosing.query(
+    "select payload from integration_pilots_v1 where owner_hash=$1 for update",
+    [owner],
+  );
+  check(rows[0], "Campaign workspace unavailable.", 503);
+  const w: Workspace = rows[0].payload;
+  const result = await apply(w, enclosing);
+  await enclosing.query(
+    "update integration_pilots_v1 set payload=$2 where owner_hash=$1",
+    [owner, w],
+  );
+  return result;
 }

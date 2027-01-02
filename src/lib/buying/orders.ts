@@ -50,6 +50,7 @@ async function book(c: Context) {
     b.pool,
     b.revision,
   );
+  await eligible(c, b.host, b.pool);
   const d = o.details;
   check(
     o.closes > new Date() &&
@@ -60,7 +61,7 @@ async function book(c: Context) {
     "check_terms",
   );
   const baseline = await c.find(
-    `select * from baselines b where pool=$1 and (home is null or home=$2) and expires>clock_timestamp() and scope=$3 and (host is null or exists(select 1 from affiliations a join hosts h on h.id=a.host where a.actor=$4 and a.host=b.host and a.until_at>now() and h.state='active' and (h.agreement->>'until')::timestamptz>now())) order by price,as_of desc limit 1 for share`,
+    `select * from baselines b where pool=$1 and (home is null or home=$2) and expires>clock_timestamp() and scope=$3 and (host is null or exists(select 1 from affiliations a join hosts h on h.id=a.host where a.actor=$4 and a.host=b.host and a.until_at>now() and h.state='active' and (h.agreement->>'from')::timestamptz<=now() and (h.agreement->>'until')::timestamptz>now())) order by price,as_of desc limit 1 for share`,
     b.pool,
     house,
     p.spec,
@@ -380,17 +381,26 @@ export async function purchases(c: Context) {
     "select l.booking,l.amount,l.units,l.at from ledger l join orders o on o.id=l.booking where o.actor=$1 order by at",
     c.actor,
   );
+  const discounts = await c.rows(
+    "select source,discount,state from redemptions where actor=$1",
+    c.actor,
+  );
   return {
+    discounts,
     orders,
     history,
-    savings: history.reduce((a, r) => a + Number(r.amount), 0),
+    savings:
+      discounts.reduce(
+        (a, r) => a + (r.state === "verified" ? Number(r.discount) : 0),
+        0,
+      ) + history.reduce((a, r) => a + Number(r.amount), 0),
     requests: await c.rows("select * from demand where actor=$1", c.actor),
     changes: await c.rows(
       "select ch.* from changes ch join orders o on ch.booking=o.id where ch.state='pending' and o.state='booked' and o.actor=$1",
       c.actor,
     ),
     inventory: await c.rows(
-      `select distinct f.pool,f.revision,f.details,f.closes,s.slot,s.starts,s.units from offers f join pools p on p.id=f.pool and f.revision=p.revision join sponsors h on h.pool=p.id join affiliations a on a.host=h.host join slots s on s.pool=p.id and s.revision=f.revision where a.actor=$1 and a.until_at>now() and p.state='open' and f.closes>now() and h.enabled and not exists(select from orders o where o.pool=f.pool and o.slot=s.slot and o.state<>'cancelled') order by s.starts`,
+      `select distinct f.pool,f.revision,f.details,f.closes,s.slot,s.starts,s.units from offers f join pools p on p.id=f.pool and f.revision=p.revision join sponsors h on h.pool=p.id join affiliations a on a.host=h.host join hosts hst on hst.id=h.host and hst.state='active' and (hst.agreement->>'until')::timestamptz>now() and (hst.agreement->>'from')::timestamptz<=now() and (hst.agreement->'categories') ? p.category and (hst.agreement->'areas') ? p.area join slots s on s.pool=p.id and s.revision=f.revision where a.actor=$1 and a.until_at>now() and p.state='open' and f.closes>now() and h.enabled and not exists(select from orders o where o.pool=f.pool and o.slot=s.slot and o.state<>'cancelled') order by s.starts`,
       c.actor,
     ),
   };

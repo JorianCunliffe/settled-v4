@@ -62,7 +62,7 @@ export async function hosts(c: Context) {
       b.host,
     );
     check((old?.revision || 0) === b.revision && old?.state !== "archived");
-    await c.rows(
+    await c.one(
       "insert into hosts values($1,$2,$3,$4,$5) on conflict(id) do update set name=$2,agreement=$3,state=$4,revision=$5 where hosts.revision=$5-1 returning id",
       b.host,
       b.name,

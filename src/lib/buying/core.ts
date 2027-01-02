@@ -1,4 +1,5 @@
 import { randomBytes, createHash } from "node:crypto";
+import { canonical } from "../integrations/state";
 import { z } from "zod";
 import type { PoolClient } from "pg";
 import type { SessionUser } from "../session";
@@ -118,7 +119,7 @@ export async function transact(
     if (op.startsWith("GET ")) result = await handler(c);
     else {
       check(/^[\w-]{8,100}$/.test(key), 422, "idempotency_key_required");
-      const fp = hash(JSON.stringify(body));
+      const fp = hash(canonical(body));
       await c.rows(
         "select pg_advisory_xact_lock(hashtextextended($1,0))",
         JSON.stringify([c.actor, op, key]),

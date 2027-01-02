@@ -30,4 +30,3 @@ export async function verifyWithTwilio(phone: string, code: string): Promise<boo
     return "Unable to reach the SMS provider. Try again shortly.";
   }
 }
-

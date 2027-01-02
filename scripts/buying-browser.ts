@@ -64,8 +64,10 @@ export async function journey(
       try {
         await p.goto(root + "/join/" + codes.north);
         await p.getByLabel("Check my area").fill("4870");
+        await p.reload();
+        await p.getByLabel("Check my area").fill("4870");
         await p.getByText("Verify my number").click();
-        await p.getByLabel("Mobile number").fill(people[[23, 0, 1][n]].phone);
+        await p.getByLabel("Mobile number").fill(people[[23, 25, 1][n]].phone);
         await btn("Text me a code").click();
         await p.getByLabel("Verification code").fill("123456");
         await btn("Verify & sign in").click();
@@ -94,7 +96,8 @@ export async function journey(
             .check();
           const button = btn("Confirm $110.00 booking").first();
           await button.focus();
-          await p.keyboard.press("Enter");
+          if (n === 2) await button.dblclick();
+          else await p.keyboard.press("Enter");
           await p.waitForURL(/\/orders\//);
           await btn("Print receipt").waitFor();
           const order = p.url().split("/").pop();
@@ -110,6 +113,19 @@ export async function journey(
           return order;
         };
         const order = await book();
+        if (n === 2) {
+          await p.goBack();
+          await p.waitForURL(root + "/buy/clean");
+          await p.goForward();
+          await btn("Print receipt").waitFor();
+          const mine = await p.request
+            .get(root + "/api/buying/me")
+            .then((r) => r.json());
+          assert.equal(
+            mine.orders.filter((x: any) => x.slot.startsWith("next-")).length,
+            1,
+          );
+        }
         await p.getByLabel("Tell us what happened").fill("Test receipt");
         await btn("Open case").click();
         await p.getByText(/Support reference/).waitFor();
@@ -130,18 +146,51 @@ export async function journey(
               await p.getByText(/Verified saving.*25.00/).waitFor();
           }
           await p.getByText(/Refund adjustment/).waitFor();
+          const noSale = await p.request
+            .get(root + "/api/campaigns?view=seller")
+            .then((r) => r.json());
+          assert.equal(noSale.sales.length, 0);
+          const member = await p.request
+            .get(root + "/api/buying/me")
+            .then((r) => r.json());
+          assert.equal(member.savings, 0);
           await p.goto(root + "/buy/clean");
           assert.notEqual(await book(), order);
         }
         if (n === 1) {
           await p.getByText("Property dashboard").click();
           await p.waitForURL(/dashboard/);
+          await p
+            .getByText(/Synthetic Place/)
+            .first()
+            .waitFor();
+          const portfolio = await p.request
+            .get(root + "/api/campaigns?view=seller")
+            .then((r) => r.json());
+          assert.equal(portfolio.sales.length, 1);
+          assert.equal(portfolio.relay, false);
+          assert.equal(portfolio.sales[0].bridge.photo.step, "choice");
+          await p.getByText("25 Synthetic Place",{exact:true}).first().click()
+          await btn("Email").click();
+          await btn("Reply to options").waitFor();
+          await p
+            .getByText(/Northlight Studio/)
+            .first()
+            .waitFor();
+          console.log(
+            "Migrated seller, authorised photographer choices, forwarding off",
+            portfolio.sales[0].id,
+          );
+          assert.equal(
+            portfolio.sales[0].journey.propertyAddress,
+            "25 Synthetic Place",
+          );
           assert.ok(
             (
               await p.request
                 .get(root + "/api/auth/session")
                 .then((r) => r.json())
-            ).user.id === people[0].id,
+            ).user.id === people[25].id,
           );
         }
         console.log("BROWSER PASS", role, order);

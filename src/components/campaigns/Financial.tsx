@@ -66,7 +66,15 @@ function entries(
               ? [["Recorded earnings", money(r.benefit)]]
               : [
                   ["Total commission", money(r.total)],
-                  ["Your share · " + r.rate + "%", money(r.benefit)],
+                  [
+                    "Your share · " +
+                      r.rate +
+                      "%" +
+                      (r.basis === "platform"
+                        ? " of platform share · " + r.version
+                        : ""),
+                    money(r.benefit),
+                  ],
                 ],
       }));
   const staff = d.role === "admin" || d.role === "coordinator";
@@ -107,7 +115,15 @@ function entries(
       ]);
       if (group)
         facts.push([
-          group + " · " + x.rate + "% of " + (c ? "commission" : "fee"),
+          group +
+            " · " +
+            x.rate +
+            "% of " +
+            (x.rule?.basis === "platform"
+              ? "platform share · " + x.rule.version
+              : c
+                ? "commission"
+                : "fee"),
           money(x.benefit),
         ]);
       if (c?.unallocated)

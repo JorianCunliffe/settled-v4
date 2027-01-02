@@ -1,0 +1,12 @@
+BEGIN;
+SET LOCAL search_path=buying,pg_catalog;
+CREATE TABLE IF NOT EXISTS recipients(id text primary key,name text,interests text,purpose text,approval text,until_at timestamptz);
+CREATE TABLE IF NOT EXISTS authorities(id uuid primary key default gen_random_uuid(),actor uuid,recipient text references recipients,quote uuid references comparisons,host text,scope jsonb,state text default 'pending',at timestamptz default now(),changed timestamptz default now());
+CREATE TABLE IF NOT EXISTS instructions(id text primary key,actor uuid,authority uuid unique references authorities,campaign text,at timestamptz default now());
+CREATE TABLE IF NOT EXISTS decisions(id uuid primary key default gen_random_uuid(),campaign text,kind text,record jsonb,actor uuid,at timestamptz default now());
+CREATE TABLE IF NOT EXISTS catalogue(id text primary key,host text,provider text,detail jsonb,remaining integer,enabled boolean default true);
+CREATE TABLE IF NOT EXISTS redemptions(source text primary key,actor uuid,item text references catalogue,units int,discount bigint,proof text,state text,at timestamptz default now(),unique(item,proof));
+CREATE TABLE IF NOT EXISTS plans(id uuid primary key default gen_random_uuid(),actor uuid,detail jsonb,active boolean default true);
+CREATE TABLE IF NOT EXISTS records(id uuid primary key default gen_random_uuid(),actor uuid,detail jsonb);
+CREATE TABLE IF NOT EXISTS credits(id text primary key,actor uuid,campaign text unique,amount bigint,policy jsonb,state text,at timestamptz default now());
+COMMIT;

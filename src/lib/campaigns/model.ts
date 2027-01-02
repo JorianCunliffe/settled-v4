@@ -172,7 +172,10 @@ export type Campaign = {
   opens: Inspection[];
   offers: Offer[];
   nextCheck?: string;
+  feeRule?: import("./terms").FeeRule;
   sold?: {
+    rule?: import("./terms").FeeRule;
+    verifiedAtCalculation?: boolean;
     price: number;
     date: string;
     source: string;
@@ -441,6 +444,8 @@ export type Dashboard = {
     saving: number;
     rate: number;
     total?: number;
+    basis?: string;
+    version?: string;
   }[];
   earnings: { month: string; count: number; benefit: number }[];
   version: number;
@@ -453,7 +458,7 @@ export type Dashboard = {
   groups: Group[];
   sales: Campaign[];
   summary: Summary;
-  partners: (Group & { summary: Summary })[];
+  partners: (Group & { summary: Summary; policies?: string[] })[];
   relay: boolean;
   textOnly?: boolean;
   ai: boolean;

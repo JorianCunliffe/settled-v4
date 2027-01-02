@@ -1,3 +1,4 @@
+import { alertPlans } from "./benefits";
 import { z } from "zod";
 import { Context, check, gate, id, str, date, cents, postcode } from "./core";
 import { active } from "./hosts";
@@ -87,6 +88,11 @@ export async function offers(c: Context) {
   if (action === "supplier") {
     const supplier = id.parse(op.split("/")[3]);
     await c.role("supplier", supplier);
+    await c.one(
+      "select 1 from bids where pool=$1 and supplier=$2",
+      pool,
+      supplier,
+    );
     return {
       demand: await counts(c, pool),
       scope: await c.one(
@@ -282,12 +288,13 @@ export async function offers(c: Context) {
       revision,
     );
     await c.audit(pool, b.reason + " · " + b.approval);
+    await alertPlans(c, { ...p, price: t.price });
     return { revision };
   }
 }
 async function counts(c: Context, pool: string) {
   return c.one(
-    "select count(distinct d.home)::int homes,coalesce(sum(d.units),0)::int units from demand d join affiliations a on a.actor=d.actor and a.host=d.host join hosts h on h.id=a.host where d.pool=$1 and d.state='interested' and a.until_at>now() and h.state='active' and (h.agreement->>'until')::timestamptz>now()",
+    "select count(distinct d.home)::int homes,coalesce(sum(d.units),0)::int units from demand d join affiliations a on a.actor=d.actor and a.host=d.host join hosts h on h.id=a.host where d.pool=$1 and d.state='interested' and a.until_at>now() and h.state='active' and (h.agreement->>'from')::timestamptz<=now() and (h.agreement->>'until')::timestamptz>now() and exists(select from sponsors s where s.host=d.host and s.pool=d.pool and s.enabled)",
     pool,
   );
 }

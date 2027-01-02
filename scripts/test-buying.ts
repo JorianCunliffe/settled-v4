@@ -285,6 +285,7 @@ async function test() {
   console.log("T05 ledger 0 → 5000 → 2500 cents, one bounce task");
   if (process.env.BUYING_BROWSER) {
     const { journey } = await import("./buying-browser");
+    assert.equal(people[25].id, "returning-seller");
     const nextBid = await staff(path + "bids", {
       ...bid,
       slots: Array.from({ length: 5 }, (_, i) => ({
@@ -367,14 +368,12 @@ async function test() {
   assert.equal(summary([]).return30, null);
   assert.equal(
     summary(
-      facts
-        .slice(0, 50)
-        .map((x) => ({
-          ...x,
-          activated: new Date(),
-          receipts: 1000,
-          costs: 600,
-        })),
+      facts.slice(0, 50).map((x) => ({
+        ...x,
+        activated: new Date(),
+        receipts: 1000,
+        costs: 600,
+      })),
     ).buying.contributionPerHome,
     400,
   );
@@ -396,6 +395,399 @@ async function test() {
   console.log(
     "T07/T09 suppression, assigned trial, 80 per 1000, 30% return and $4 contribution",
   );
+  const { calculateTerms } = await import("../src/lib/campaigns/terms");
+  const terms = {
+    version: "fixture",
+    effective: at(-1),
+    approved: evidence,
+    bp: 200,
+    basis: "platform" as const,
+    rounding: "cent" as const,
+  };
+  for (const [basis, direct, agent, benefit, net] of [
+    ["gross", false, 13000, 2000, 5000],
+    ["platform", false, 13000, 700, 6300],
+    ["gross", true, 0, 2500, 7500],
+  ] as const) {
+    const r = calculateTerms(1000000, direct, true, { ...terms, basis });
+    assert.deepEqual(
+      [r.commission.agent, r.benefit, r.fee - r.benefit],
+      [agent, benefit, net],
+    );
+    assert.equal(
+      calculateTerms(1000000, direct, false, { ...terms, basis }).commission
+        .unallocated,
+      benefit,
+    );
+  }
+  const { campaignTx, LIVE } = await import("../src/lib/campaigns/storage");
+  const { emptyBook } = await import("../src/lib/campaigns/model");
+  const { mutate } = await import("../src/lib/campaigns/engine");
+  const { portalScope } = await import("../src/lib/campaigns/portal");
+  const group = "synthetic",
+    recipient = "agent",
+    name = "Test agency";
+
+  await campaignTx(LIVE, (w) => {
+    const b = w.campaigns!;
+    assert.equal(b.sales.length, 1);
+    assert.equal(b.sales[0].sellerId, "returning-seller");
+    assert.equal(b.sales[0].bridge?.photo?.step, "choice");
+    b.groups.push({ id: group, name: "Test" });
+    b.agents.push({
+      id: recipient,
+      name,
+      agency: name,
+      userId: "other",
+      email: "agent@example.invalid",
+      phone: "Test",
+      suburb: "Test",
+      specialty: "Test",
+    });
+  });
+  await staff("hosts", {
+    host,
+    name: "Test",
+    agreement: { ...agreement, group: { id: group, review: evidence } },
+    revision: 1,
+    state: "active",
+    reason: "test",
+  });
+  await grants(0, "admin", "property");
+  await grants(0, "recipient", recipient);
+  const interests = "None",
+    purpose = "Quotation follow-up";
+  await assert.rejects(
+    staff("recipients", {
+      id: recipient,
+      name,
+      approval: evidence,
+      until,
+      interests,
+      purpose,
+    }),
+  );
+  Object.assign(process.env, {
+    BUYING_INTRO: "true",
+    BUYING_MANAGED: "true",
+    BUYING_OUTBOUND: "true",
+    BUYING_TERMS: "true",
+  });
+  await staff("recipients", {
+    id: recipient,
+    name,
+    approval: evidence,
+    until,
+    interests,
+    purpose,
+  });
+  const intro = {
+    recipient,
+    host,
+    quote: (await call(1, "GET me")).comparisons[0].id,
+    name: "Test",
+    email: "member@example.invalid",
+    purpose,
+    interests,
+    priorContact: false,
+    appointed: false,
+    authorise: true,
+  };
+  await assert.rejects(call(1, "POST introductions", intro));
+  await call(1, "PUT preferences", {
+    purpose: "property",
+    allowed: true,
+    version: "v1",
+  });
+  const pending = await call(1, "POST introductions", intro);
+  await call(1, "POST withdraw", { authority: pending.id });
+  await assert.rejects(
+    staff("dispatch", { authority: pending.id, review: evidence }),
+  );
+  const authority = (await call(1, "POST introductions", intro)).id;
+  const fields = await staff("dispatch", { authority, review: evidence });
+  assert.equal(fields.email, intro.email);
+  assert.ok(!fields.quote);
+  await assert.rejects(staff("dispatch", { authority, review: evidence }));
+  const input = {
+    authority,
+    instruction: "seller-1",
+    instruct: true,
+    address: "Test address",
+    target: 1000000,
+    description: "Test",
+    member: "test",
+  };
+  const sale = await call(1, "POST instructions", input);
+  assert.deepEqual(await call(1, "POST instructions", input), sale);
+  const scope = await portalScope(people[1]);
+  assert.equal(scope.managed, true);
+  assert.equal(scope.journey?.id, sale.id);
+  assert.equal((await portalScope(people[22])).managed, false);
+  await grants(0, "finance", sale.id);
+  await staff("terms", { campaign: sale.id, rule: terms, reason: "test" });
+  await campaignTx(LIVE, (w) => {
+    assert.equal(w.campaigns!.sales.length, 2);
+    assert.equal(w.campaigns!.sales[1].relayDisabled, true);
+    assert.equal(w.campaigns!.sales[1].feeRule?.basis, "platform");
+  });
+  await staff("reverse-terms", {
+    campaign: sale.id,
+    evidence,
+    reason: "fixture",
+  });
+  console.log(
+    "T08 withdrawal, one instruction, managed sale isolation, no relay, current/proposed splits and reserves",
+  );
+  Object.assign(process.env, {
+    BUYING_CATALOGUE: "true",
+    BUYING_PLAN: "true",
+    BUYING_TRAVEL: "true",
+    BUYING_RECORDS: "true",
+  });
+  await grants(0, "provider", "test");
+  await grants(0, "reconcile", "test");
+  const detail = {
+    title: "Test",
+    areas: [area],
+    eligibility: "member",
+    exclusions: "test",
+    until,
+    reference: "sku",
+    contract: evidence,
+    face: 10000,
+    price: 9500,
+  };
+  await staff("catalogue", {
+    id: "item",
+    host,
+    provider: "test",
+    detail,
+    remaining: 2,
+  });
+  const redeem = {
+    item: "item",
+    member: uid,
+    source: "receipt",
+    proof: evidence,
+    paid: 9500,
+    area,
+    reverse: false,
+  };
+  assert.equal((await staff("redemption", redeem)).saving, 500);
+  await staff("redemption", { ...redeem, reverse: true });
+  const travel = {
+    from: at(3),
+    to: at(4),
+    guests: 2,
+    blackouts: [],
+    tax: 50,
+    charges: 50,
+    cancel: "test",
+    sharing: true,
+  };
+  await assert.rejects(
+    staff("catalogue", {
+      id: "stay",
+      host,
+      provider: "test",
+      detail: { ...detail, title: "Free stay", travel },
+      remaining: 1,
+    }),
+  );
+  await staff("catalogue", {
+    id: "stay",
+    host,
+    provider: "test",
+    detail: { ...detail, travel },
+    remaining: 1,
+  });
+  await staff("redemption", {
+    ...redeem,
+    item: "stay",
+    source: "travel",
+    paid: 9600,
+  });
+  await staff("downtime", { provider: "test", reason: "test" });
+  assert.deepEqual(await call(1, "GET catalogue/" + area), []);
+  assert.ok(
+    (await call(1, "GET me")).cases.some(
+      (x: any) => x.kind === "travel remedy",
+    ),
+  );
+  const plan = await call(1, "POST plans", {
+    host,
+    kind: "purchase",
+    category,
+    spec,
+    area,
+    target: at(5),
+    budget: 12000,
+    alert: true,
+  });
+  await call(1, "POST stop-plan", { id: plan.id });
+  await call(1, "POST records", {
+    optIn: true,
+    cost: 100,
+    maintenance: "test",
+    document: "private reference",
+    estimate: 200,
+    moving: "none",
+  });
+  assert.equal((await call(22, "GET me")).personal.length, 0);
+  await assert.rejects(
+    staff("credit", {
+      id: "try",
+      campaign: sale.id,
+      amount: 50000,
+      reverse: false,
+      evidence,
+    }),
+  );
+  console.log(
+    "G01–G04 redemption capped, reversal, travel remedy, provider pause, plan stop, records private, credit disabled",
+  );
+
+  for (const [scenario, prices, expected] of [
+    ["additional", [120000, 105000], 5000],
+    ["equal", [100000], 0],
+    ["unknown", [], 0],
+    ["incompatible", [], 0],
+  ] as const) {
+    const key = "alt-" + scenario,
+      route = "pools/" + key + "/";
+    await grants(0, "coordinator", key);
+    await grants(0, "finance", key);
+    const variant = spec + " " + scenario;
+    await staff("pools", {
+      id: key,
+      category,
+      spec: variant,
+      area,
+      from: at(1),
+      to: at(25),
+      terms: "fixture",
+      hosts: [host],
+      reason: "test",
+    });
+    const r = await staff(route + "bids", {
+      ...bid,
+      spec: variant,
+      price: 100000,
+    });
+    const compare = (price: number, spec: string, h?: string) =>
+      staff(route + "baseline", {
+        price,
+        spec,
+        asOf: at(-1),
+        expires: until,
+        evidence,
+        delivered: true,
+        available: true,
+        host: h,
+      });
+    for (const amount of prices)
+      await compare(amount, variant, amount === 120000 ? undefined : host);
+    if (scenario === "incompatible")
+      await assert.rejects(compare(120000, "wrong scope"));
+    await staff(route + "publish", { ...publish, bid: r.id });
+    const ref = await call(19, "POST orders", {
+      ...booking,
+      pool: key,
+      units: 1,
+      amount: 100000,
+    });
+    const job = async (kind: string) =>
+      staff("orders/" + ref.id + "/events", {
+        event: scenario + kind,
+        kind,
+        proof: scenario + kind,
+        occurred: at(0),
+        units: 1,
+        amount: 100000,
+      });
+    const balance = async () =>
+      Number(
+        (
+          await rows(
+            "select coalesce(sum(amount),0) n from buying.ledger where booking=$1",
+            ref.id,
+          )
+        )[0].n,
+      );
+    await job("completion");
+    assert.equal(await balance(), 0);
+    await job("payment");
+    assert.equal(await balance(), expected);
+    await job("refund");
+    await job("refund");
+    assert.equal(await balance(), 0);
+    console.log("T05", scenario, ref.id, expected, "cents, full refund 0");
+  }
+
+  // Re-open a fresh revision, exercise a cancellation, pause and failure.
+  const current = (await call(0, "GET pools/" + pool)).revision;
+  const alt = await staff(path + "bids", {
+    ...bid,
+    slots: [{ id: "return", units: 1, starts: at(10) }],
+  });
+  await staff(path + "publish", { ...publish, bid: alt.id, revision: current });
+  const fresh = {
+    ...booking,
+    revision: current + 1,
+    slot: "return",
+    units: 1,
+    amount: 11000,
+  };
+  await staff(path + "baseline", {
+    price: 10500,
+    spec,
+    asOf: at(-1),
+    expires: until,
+    evidence,
+    delivered: true,
+    available: true,
+    host,
+  });
+  const first = await call(4, "POST orders", fresh);
+  await call(4, "POST orders/" + first.id + "/cancel", {}, "cancel-once");
+  await call(4, "POST orders/" + first.id + "/cancel", {}, "cancel-once");
+  const next = await call(5, "POST orders", fresh);
+  const me = await call(5, "GET me");
+  assert.equal(
+    me.orders.find((r: any) => r.id === next.id).snapshot.comparison,
+    10500,
+  );
+  await staff("hosts", {
+    host,
+    name: "Test",
+    agreement,
+    revision: 2,
+    state: "paused",
+    reason: "trial",
+  });
+  await assert.rejects(call(5, "POST orders", fresh));
+  await call(5, "POST cases", {
+    order: next.id,
+    kind: "failure",
+    details: "fixture",
+  });
+  await staff("orders/" + next.id + "/events", {
+    kind: "failure",
+    units: 0,
+    amount: 0,
+    occurred: at(0),
+    proof: "failure",
+    event: "failure",
+  });
+  assert.equal((await call(0, "GET pools/" + pool)).state, "paused");
+  assert.ok(
+    (await call(5, "GET me")).orders.some((r: any) => r.id === next.id),
+  );
+  assert.ok((await call(5, "GET me")).cases.length);
+  assert.equal((await rows("select count(*) n from buying.cash"))[0].n, "0");
+  console.log("Pause, support, cancellation and cheaper alternative OK");
+
   const session = await createSessionToken(people[21]);
   const request = await call(21, "POST support", {
     kind: "recovery",

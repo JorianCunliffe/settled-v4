@@ -78,7 +78,7 @@ export function net(q: z.infer<typeof quote>) {
   check(fee !== undefined, 422, "missing_fixed_fee");
   return q.price - fee - q.marketing - q.other;
 }
-const token = str.min(22);
+const token = id.min(22);
 async function placement(c: Context, code: string, lock = false) {
   const p = await c.one(
     "select i.*,p.category,p.spec,p.area,p.window_from,p.window_to,p.terms,p.state,p.revision from placements i join pools p on i.pool=p.id join sponsors s on s.host=i.host and s.pool=i.pool where i.digest=$1 and s.enabled and i.until_at>clock_timestamp()" +
@@ -86,10 +86,77 @@ async function placement(c: Context, code: string, lock = false) {
     hash(code),
   );
   const h = await active(c, p.host, p.category, p.area);
+  check(
+    !["paused", "closed"].includes(p.state) && p.window_to > new Date(),
+    403,
+    "offer_closed",
+  );
   return { ...p, name: h.name, copy: h.agreement.copy };
 }
 export async function members(c: Context) {
   const { op, body, actor } = c;
+  if (op === "POST access") {
+    await c.role("admin", "membership");
+    const b = z
+      .object({
+        target: id,
+        role: z.enum([
+          "coordinator",
+          "operator",
+          "supplier",
+          "analyst",
+          "viewer",
+          "finance",
+          "export",
+          "recipient",
+          "provider",
+          "recovery",
+          "issuer",
+          "delivery",
+          "reviewer",
+          "reconcile",
+        ]),
+        scope: id,
+        until: date,
+        reason: str,
+      })
+      .parse(body);
+    check(b.target !== actor, 403, "independent_review_required");
+    await c.rows(
+      "insert into grants values($1,$2,$3,$4) on conflict(actor,role,scope) do update set until_at=excluded.until_at",
+      b.target,
+      b.role,
+      b.scope,
+      b.until,
+    );
+    await c.audit(b.target, b.role + " " + b.scope + " " + b.reason);
+    return { id: b.target };
+  }
+  if (op === "POST restrict") {
+    const b = z
+      .object({ host: id, pool: id, enabled: z.boolean(), reason: str })
+      .parse(body);
+    await c.role("operator", b.host);
+    await c.one(
+      "update sponsors set enabled=$3 where host=$1 and pool=$2 returning pool",
+      b.host,
+      b.pool,
+      b.enabled,
+    );
+    await c.audit(b.pool, b.reason);
+    return { id: b.pool };
+  }
+  if (op === "POST revoke") {
+    const b = z.object({ host: id, member: id, reason: str }).parse(body);
+    await c.role("operator", b.host);
+    await c.one(
+      "update affiliations set until_at=now() where host=$1 and actor=$2 returning host",
+      b.host,
+      b.member,
+    );
+    await c.audit(b.member, b.reason);
+    return { id: b.member };
+  }
   if (op === "POST pools") {
     const b = z
       .object({
@@ -159,6 +226,11 @@ export async function members(c: Context) {
         b.subject && b.protocol && b.experiment && p.state === "open",
         422,
         "trial_requires_live_offer",
+      );
+      await c.one(
+        "select 1 from offers where pool=$1 and revision=$2 and closes>clock_timestamp()",
+        b.pool,
+        p.revision,
       );
       const protocol = [
         b.trial,
@@ -299,6 +371,7 @@ export async function members(c: Context) {
       403,
       "already_claimed",
     );
+    await track(c, "phone", actor + ":" + p.id, undefined, p.id);
     if (!b.proof)
       return c.one(
         "insert into cases(actor,scope,kind,owner) values($1,$2,'verification',$2) returning id,status",
@@ -390,6 +463,11 @@ export async function members(c: Context) {
       b.allowed,
       b.version,
     );
+    if (!b.allowed && b.purpose === "property")
+      await c.rows(
+        "update authorities set state='withdrawn',changed=now() where actor=$1 and state='pending'",
+        actor,
+      );
     if (!b.allowed)
       await c.rows(
         "update outbox set status='suppressed' where actor=$1 and purpose=$2 and status='waiting'",
@@ -450,10 +528,11 @@ export async function members(c: Context) {
       actor,
     );
     const offers = await c.rows(
-      "select p.*,s.host from affiliations a join sponsors s using(host) join pools p on p.id=s.pool join hosts h on h.id=a.host where a.actor=$1 and a.until_at>now() and h.state='active' and s.enabled and (h.agreement->>'until')::timestamptz>now()",
+      "select p.*,s.host from affiliations a join sponsors s using(host) join pools p on p.id=s.pool join hosts h on h.id=a.host where a.actor=$1 and a.until_at>now() and h.state='active' and (h.agreement->'areas') ? p.area and (h.agreement->'categories') ? p.category and (h.agreement->>'from')::timestamptz<=now() and s.enabled and (h.agreement->>'until')::timestamptz>now()",
       actor,
     );
     return {
+      account: actor,
       affiliations,
       ...(await purchases(c)),
       offers,
@@ -471,6 +550,23 @@ export async function members(c: Context) {
       ),
       passes: await c.rows(
         "select id,provider,state,case when expires>now() then link end link from passes where actor=$1 and state<>'revoked'",
+        actor,
+      ),
+      plans: await c.rows(
+        "select id,detail from plans where actor=$1 and active",
+        actor,
+      ),
+      personal: await c.rows(
+        "select detail from records where actor=$1",
+        actor,
+      ),
+      catalogue: on("CATALOGUE"),
+      planning: on("PLAN"),
+      records: on("RECORDS"),
+      introductions: on("INTRO"),
+      managed: on("MANAGED"),
+      authorities: await c.rows(
+        "select id,scope,state from authorities where actor=$1",
         actor,
       ),
       pass: on("PASS"),

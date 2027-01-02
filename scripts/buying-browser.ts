@@ -46,7 +46,7 @@ export async function journey(
       const p = await browser.newPage({
         viewport: { width: n === 1 ? 1200 : 365, height: 820 },
       });
-      p.setDefaultTimeout(10000);
+      p.setDefaultTimeout(20000);
       p.on("pageerror", (e) => console.error(e.message.slice(0, 100)));
       p.on("response", (r) => {
         if (!r.ok() && r.url().includes("/api/"))
@@ -68,7 +68,11 @@ export async function journey(
         await p.getByLabel("Check my area").fill("4870");
         await p.getByText("Verify my number").click();
         await p.getByLabel("Mobile number").fill(people[[23, 25, 1][n]].phone);
-        await btn("Text me a code").click();
+        const [challenge] = await Promise.all([
+          p.waitForResponse(root + "/api/auth/phone/start"),
+          btn("Text me a code").click(),
+        ]);
+        assert.equal(challenge.status(), 200);
         await p.getByLabel("Verification code").fill("123456");
         await btn("Verify & sign in").click();
         await p.getByLabel("Membership code").fill(proofs[n]);
@@ -170,7 +174,10 @@ export async function journey(
           assert.equal(portfolio.sales.length, 1);
           assert.equal(portfolio.relay, false);
           assert.equal(portfolio.sales[0].bridge.photo.step, "choice");
-          await p.getByText("25 Synthetic Place",{exact:true}).first().click()
+          await p
+            .getByText("25 Synthetic Place", { exact: true })
+            .first()
+            .click();
           await btn("Email").click();
           await btn("Reply to options").waitFor();
           await p

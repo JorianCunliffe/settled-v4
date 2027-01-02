@@ -39,7 +39,7 @@ Each row identifies the implementation and the strongest local evidence or remai
 |G01|Provider catalogue|Synthetic redemption cap and reversal, providers unconnected|
 |G02|Purchase planning|Synthetic plan and stop, no dispatch|
 |G03|Travel controls|Synthetic remedy and inventory, no live inventory|
-|G04|Home record references and conditional credit|Private access and disabled path, funded settlement acceptance outstanding|
+|G04|Home record references and conditional credit|Private access, disabled path, synthetic settlement review, consumption and reversal. Real funding and policy pending|
 
 ## Isolated verification
 

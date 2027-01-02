@@ -644,8 +644,73 @@ async function test() {
       evidence,
     }),
   );
+  // Exercise both independent approvals with a synthetic closed sale. No
+  // provider, payment processor or live policy is involved.
+  const campaign = sale.id;
+  const credit = {
+    id: "fixture-credit",
+    campaign,
+    amount: 50000,
+    reverse: false,
+    evidence,
+  };
+  const review = {
+    campaign,
+    evidence,
+    authority: evidence,
+    disputed: false,
+    simulation: false,
+  };
+  await grants(22, "reviewer", campaign);
+  process.env.BUYING_CREDIT = "true";
+  process.env.BUYING_CREDIT_POLICY = JSON.stringify({
+    approved: evidence,
+    funding: evidence,
+    years: 1,
+    stacking: "none",
+    expiry: until,
+    exit: evidence,
+    amount: credit.amount,
+  });
+  await assert.rejects(call(22, "POST settlement-review", review));
+  await staff("terms", { campaign, rule: terms, reason: "fixture" });
+  await campaignTx(LIVE, (w) => {
+    const record = w.campaigns!.sales.find((s) => s.id === campaign)!;
+    record.verified = true;
+    record.sold = {
+      ...calculateTerms(1000000, false, true, terms),
+      price: 1000000,
+      date: at(0),
+      source: evidence,
+      saving: 0,
+      closed: at(0),
+    };
+  });
+  await assert.rejects(
+    call(22, "POST settlement-review", { ...review, disputed: true }),
+  );
+  await assert.rejects(staff("settlement-review", review));
+  await assert.rejects(staff("credit", credit));
+  await rows(
+    "update buying.households set since=now()-interval '2 years' where actor=(select actor from buying.instructions where campaign=$1)",
+    campaign,
+  );
+  await assert.rejects(staff("credit", credit));
+  await call(22, "POST settlement-review", review);
+  await assert.rejects(
+    staff("credit", { ...credit, amount: credit.amount + 1 }),
+  );
+  assert.equal((await staff("credit", credit)).consumed, true);
+  await assert.rejects(staff("credit", { ...credit, id: "duplicate" }));
+  assert.equal(
+    (await staff("credit", { ...credit, reverse: true })).reversed,
+    true,
+  );
+  await assert.rejects(staff("credit", { ...credit, reverse: true }));
+  delete process.env.BUYING_CREDIT_POLICY;
+  delete process.env.BUYING_CREDIT;
   console.log(
-    "G01–G04 redemption capped, reversal, travel remedy, provider pause, plan stop, records private, credit disabled",
+    "G01–G04 redemption capped, reversal, travel remedy, provider pause, plan stop, records private, credit off, independent review, single consumption and reversal",
   );
 
   for (const [scenario, prices, expected] of [

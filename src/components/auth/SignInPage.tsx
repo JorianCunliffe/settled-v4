@@ -16,6 +16,8 @@ function SignInForm() {
   const buying = /^\/(members|buy|join|orders)(\/|$)/.test(from);
 
   const [step, setStep] = useState<"phone" | "code">("phone");
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
   const [organisationId, setOrganisationId] = useState<string>(NO_ORGANISATION);
@@ -25,6 +27,7 @@ function SignInForm() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (buying) return;
     fetch("/api/member-organisations")
       .then((response) => response.json())
       .then((payload: { organisations?: MemberOrganisation[] }) => {
@@ -33,7 +36,7 @@ function SignInForm() {
       .catch(() => {
         // The organisation picker just stays empty if the list can't load.
       });
-  }, []);
+  }, [buying]);
 
   const selectedOrganisation = organisations.find(
     (org) => org.id === organisationId,
@@ -123,6 +126,7 @@ function SignInForm() {
             <label className={styles.field}>
               <span>Mobile number</span>
               <input
+                disabled={!ready}
                 autoComplete="tel"
                 inputMode="tel"
                 placeholder="0400 123 456"
@@ -184,7 +188,7 @@ function SignInForm() {
             )}
             <button
               className={styles.submit}
-              disabled={isWorking}
+              disabled={!ready || !phone.trim() || isWorking}
               type="submit"
             >
               {isWorking ? "Sending..." : "Text me a code"}

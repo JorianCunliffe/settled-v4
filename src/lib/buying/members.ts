@@ -226,6 +226,14 @@ export async function members(c: Context) {
   if (op.startsWith("GET preview/")) {
     gate("ENROL");
     const p = await placement(c, op.split("/")[1]);
+    const offer =
+      p.state === "open" && p.arm !== "property"
+        ? await c.find(
+            "select details->>'price' price,closes from offers where pool=$1 and revision=$2 and closes>now()",
+            p.pool,
+            p.revision,
+          )
+        : null;
     await track(c, "visit", p.id, undefined, p.id);
     return {
       name: p.name,
@@ -239,7 +247,9 @@ export async function members(c: Context) {
             from: p.window_from,
             to: p.window_to,
             terms: p.terms,
-            state: p.state,
+            state: offer ? "open" : p.state === "open" ? "closed" : p.state,
+            price: offer?.price,
+            closes: offer?.closes,
             pool: p.pool,
           }),
     };
@@ -459,6 +469,11 @@ export async function members(c: Context) {
         "select * from comparisons where actor=$1 order by at desc",
         actor,
       ),
+      passes: await c.rows(
+        "select id,provider,state,case when expires>now() then link end link from passes where actor=$1 and state<>'revoked'",
+        actor,
+      ),
+      pass: on("PASS"),
       compare: on("COMPARE"),
       ordering: on("ORDER"),
     };

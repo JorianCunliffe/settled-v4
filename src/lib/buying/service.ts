@@ -1,3 +1,5 @@
+import { value } from "./value";
+import { reports } from "./reports";
 import { offers } from "./offers";
 import { orders } from "./orders";
 import { recovery } from "./recovery";
@@ -10,7 +12,9 @@ export async function handle(c: Context) {
     (await members(c)) ??
     (await recovery(c)) ??
     (await offers(c)) ??
-    (await orders(c));
+    (await orders(c)) ??
+    (await value(c)) ??
+    (await reports(c));
   if (result === undefined) throw new Fault(404, "not_found");
   return result;
 }

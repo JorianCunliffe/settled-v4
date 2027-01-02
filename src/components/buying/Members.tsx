@@ -148,6 +148,16 @@ export default function Members() {
     [busy, setBusy] = useState(false);
   const lock = useRef(false);
   useEffect(() => {
+    if (path.startsWith("/members/pass/")) {
+      api("open/" + path.split("/")[3], {})
+        .then(() => location.replace("/members"))
+        .catch((e) => {
+          if (e.message === "sign in required")
+            location.replace("/signin?from=" + encodeURIComponent(path));
+          else msg("Pass unavailable. Sign in from Member home.");
+        });
+      return;
+    }
     if (join && !verify) {
       const code = path.split("/")[2];
       sessionStorage.setItem("placement", code);
@@ -224,6 +234,12 @@ export default function Members() {
                 {preview.state === "open" ? "Firm offer" : "Register interest"}
               </h2>
               <p>{preview.terms}</p>
+              {preview.price && (
+                <p>
+                  {money(+preview.price)} per unit · closes{" "}
+                  {when(preview.closes)}
+                </p>
+              )}
               <p>
                 {preview.area} · {when(preview.from)} to {when(preview.to)}
               </p>
@@ -334,6 +350,55 @@ export default function Members() {
                 </Link>
               </p>
             ))}
+            {me.pass && me.affiliations.length > 0 && (
+              <section>
+                <h2>Add to wallet</h2>
+                <p>
+                  Optional · Your pass opens this private page after sign-in.
+                  You can also bookmark this page or print a booking.
+                </p>
+                {["apple", "google"].map((provider) => {
+                  const r = me.passes.find((x: Row) => x.provider === provider);
+                  return (
+                    <div key={provider}>
+                      <button
+                        onClick={() =>
+                          send("passes", {
+                            host: me.affiliations[0].host,
+                            provider,
+                            replace: !!r,
+                          })
+                        }
+                      >
+                        {r ? "Replace" : "Request"}{" "}
+                        {provider === "apple" ? "Apple" : "Google"} Wallet pass
+                      </button>
+                      {r && (
+                        <>
+                          <span>{r.state}</span>
+                          {r.link && (
+                            <a href={r.link} referrerPolicy="no-referrer">
+                              Save pass
+                            </a>
+                          )}
+                          <button
+                            onClick={() =>
+                              send("passes", {
+                                host: me.affiliations[0].host,
+                                provider,
+                                revoke: true,
+                              })
+                            }
+                          >
+                            Revoke
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </section>
+            )}
             {me.offers.length === 0 && (
               <p>
                 Use an invitation from your organisation or request a category

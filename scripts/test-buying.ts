@@ -283,7 +283,141 @@ async function test() {
     1,
   );
   console.log("T05 ledger 0 → 5000 → 2500 cents, one bounce task");
-  // VALUE_TESTS
+  if (process.env.BUYING_BROWSER) {
+    const { journey } = await import("./buying-browser");
+    const nextBid = await staff(path + "bids", {
+      ...bid,
+      slots: Array.from({ length: 5 }, (_, i) => ({
+        id: "next-" + i,
+        starts: at(8 + i),
+        units: 1,
+      })),
+    });
+    await staff(path + "publish", { ...publish, bid: nextBid.id, revision: 1 });
+    await journey(
+      codes,
+      await Promise.all([issue(), issue(), issue()]),
+      staff,
+      people,
+    );
+  }
+  await grants(0, "issuer", "apple");
+  await grants(0, "issuer", "google");
+  const passOps = async (provider: string) => {
+    const { id } = await call(1, "POST passes", { provider, host });
+    const issued = {
+      id,
+      revision: 1,
+      state: "issued",
+      link: "https://issuer.invalid/token",
+      expires: at(0.005),
+    };
+    await staff("issuer", issued);
+    await staff("issuer", { id, revision: 1, state: "saved" });
+    await call(1, "POST open/" + id);
+    await assert.rejects(call(22, "POST open/" + id));
+    await call(1, "POST passes", { provider, host, replace: true });
+    await assert.rejects(call(1, "POST open/" + id));
+  };
+  await passOps("apple");
+  await passOps("google");
+  console.log("T06 synthetic pass lifecycle and replacement");
+  const trial = "trial";
+  const assignment = {
+    host,
+    pool,
+    until,
+    trial,
+    code: secret(),
+    channel: "email",
+    subject: "synthetic",
+    protocol: "same timing",
+    experiment: "benefit",
+  };
+  await staff("placements", assignment);
+  await assert.rejects(staff("placements", { ...assignment, code: secret() }));
+  await call(24, "GET me");
+  await grants(24, "viewer", host);
+  assert.deepEqual(await call(24, "GET trial-reports/" + trial), {
+    suppressed: true,
+  });
+  await assert.rejects(call(1, "GET trial-reports/" + trial));
+  await grants(0, "analyst", host);
+  await grants(0, "export", host);
+  const report = await call(0, "GET trial-reports/" + trial);
+  assert.equal(report.tracker[0].assigned, 1);
+  assert.equal(report.tracker[0].comparison30, 0);
+  const facts = Array.from({ length: 500 }, (_, i) => ({
+    assigned: new Date(at(-40)),
+    activated: i < 40 ? new Date(at(-35)) : null,
+    events: [{ kind: i < 12 ? "order" : "visit", at: at(-33) }],
+    delivery: "unknown",
+    receipts: 0,
+    property: 0,
+    costs: 0,
+    turnover: 0,
+    savings: 0,
+    evidence: [],
+    minutes: 0,
+  }));
+  const { summary } = await import("../src/lib/buying/reports");
+  assert.equal(summary(facts).return30, 0.3);
+  assert.equal(summary(facts).perThousand, 80);
+  assert.equal(summary(facts).comparison30, 0);
+  assert.equal(summary([]).return30, null);
+  assert.equal(
+    summary(
+      facts
+        .slice(0, 50)
+        .map((x) => ({
+          ...x,
+          activated: new Date(),
+          receipts: 1000,
+          costs: 600,
+        })),
+    ).buying.contributionPerHome,
+    400,
+  );
+  const uid = (await call(1, "GET me")).requests[0].actor;
+  await rows(
+    "insert into buying.outbox(actor,purpose,source) values($1,'deals','test')",
+    uid,
+  );
+  await call(1, "PUT preferences", {
+    purpose: "deals",
+    version: "v1",
+    allowed: false,
+  });
+  assert.equal(
+    (await rows("select status from buying.outbox where source='test'"))[0]
+      .status,
+    "suppressed",
+  );
+  console.log(
+    "T07/T09 suppression, assigned trial, 80 per 1000, 30% return and $4 contribution",
+  );
+  const session = await createSessionToken(people[21]);
+  const request = await call(21, "POST support", {
+    kind: "recovery",
+    details: "fixture",
+  });
+  await grants(0, "recovery", "support");
+  const { recovery } = await import("../src/lib/buying/recovery");
+  const change = (ok: boolean) =>
+    transact(
+      people[0],
+      "POST recovery",
+      { case: request.id, phone: "+61499999999", code: "test", evidence },
+      randomUUID(),
+      (c) => recovery(c, async () => ok),
+    );
+  await assert.rejects(change(false));
+  assert.ok(await verifySessionToken(session));
+  await change(true);
+  assert.equal(await verifySessionToken(session), null);
+  console.log(
+    "M04 reviewed synthetic replacement invalidated the previous session",
+  );
 }
 test().then(
   () => process.exit(0),

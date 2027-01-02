@@ -4,7 +4,7 @@ import { resetStoredJourney } from "@/lib/seller-journey-db";
 import { demoOwner } from "@/lib/demo-sale";
 import { buildDemoJourney } from "@/lib/seller-journey";
 import { transaction } from "@/lib/integrations/state";
-import { isDemoMode, sessionCookieName, verifySessionToken } from "@/lib/session";
+import { isDemoMode, sessionCookieName, verifySessionToken } from "@/lib/server-session";
 
 // Each side opens where it has work to do: the seller is choosing an agent,
 // the agent has just been appointed and is kicking off preparation.

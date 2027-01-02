@@ -5,7 +5,7 @@ import {
   demoSellerId,
   sessionCookieName,
   verifySessionToken,
-} from "../session";
+} from "../server-session";
 import { portalNotes } from "./portal-feedback";
 import { upgradeDemoSales } from "./commission";
 import { cookies } from "next/headers";

@@ -1,3 +1,4 @@
+import { organisationAccess } from "@/lib/organisation-access";
 import { NextRequest, NextResponse } from "next/server";
 import {
   createMemberOrganisation,
@@ -5,18 +6,32 @@ import {
   validateOrganisationInput,
 } from "@/lib/member-organisations-db";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    return NextResponse.json(await listMemberOrganisations());
+    const denied = await organisationAccess(request);
+    if (denied?.status === 503) return NextResponse.json({ organisations: [] });
+    const data = await listMemberOrganisations();
+    const samples = ["org-reiq", "org-qtu", "org-etu", "org-anmf", "org-cpa"];
+    return NextResponse.json(
+      denied
+        ? {
+            organisations: data.organisations
+              .filter((org) => org.partner && !samples.includes(org.id))
+              .map(({ id, name, partner }) => ({ id, name, partner })),
+          }
+        : data,
+    );
   } catch (error) {
     return NextResponse.json(
-      { message: error instanceof Error ? error.message : "Unable to load organisations." },
+      { message: "Unable to load organisations." },
       { status: 500 },
     );
   }
 }
 
 export async function POST(request: NextRequest) {
+  const denied = await organisationAccess(request);
+  if (denied) return denied;
   const body = (await request.json()) as unknown;
   const validated = validateOrganisationInput(body);
 
@@ -25,10 +40,12 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    return NextResponse.json(await createMemberOrganisation(validated), { status: 201 });
+    return NextResponse.json(await createMemberOrganisation(validated), {
+      status: 201,
+    });
   } catch (error) {
     return NextResponse.json(
-      { message: error instanceof Error ? error.message : "Unable to create organisation." },
+      { message: "Unable to create organisation." },
       { status: 500 },
     );
   }

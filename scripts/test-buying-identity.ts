@@ -1,0 +1,107 @@
+import { Pool } from "pg";
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { loginTable } from "../src/lib/identity-table";
+import { upsertUserByPhone } from "../src/lib/users-db";
+import { signup, login } from "../src/lib/auth";
+import { transact } from "../src/lib/buying/core";
+import { handle } from "../src/lib/buying/service";
+
+async function test() {
+  const url = new URL(process.env.DATABASE_URL!);
+  assert.equal(url.hostname, "127.0.0.1");
+  assert.equal(url.pathname, "/settled_test");
+  const pool = new Pool({ connectionString: url.href });
+  const sql = readFileSync("db/buying/001.sql", "utf8");
+  for (const shape of ["empty", "phone", "email", "pair"]) {
+    // This database is disposable and reserved exclusively for these tests.
+    await pool.query(
+      "drop schema if exists buying cascade;drop table if exists users,phone_users,email_users,ownership",
+    );
+    global.usersSchemaReady = global.authSchemaReady = undefined;
+    if (shape === "phone" || shape === "pair")
+      await pool.query(`create table users(id text primary key,phone text unique,name text,role text,organisation_id text,subscription_status text,created_at timestamptz default now());
+ insert into users values('stable','+61400000000','Test','admin','old','active',now());
+ create table ownership(sale text,owner text references users);insert into ownership values('existing','stable')`);
+    if (shape === "email")
+      await pool.query(
+        "create table users(id serial primary key,email text unique,name text,password_hash text,terms_accepted boolean,first_name text,last_name text,about text,phone_number text,created_at timestamptz default now(),updated_at timestamptz default now())",
+      );
+    await pool.query(sql);
+    const u = await upsertUserByPhone({ phone: "+61400000000" });
+    const email = "seller@example.invalid",
+      password = crypto.randomUUID();
+    await signup({ name: "Test", email, password, termsAccepted: true });
+    assert.equal((await login(email, password)).user.id, 1);
+    if (shape === "pair")
+      await pool.query("update email_users set phone_number='+61400000000'");
+    await pool.query(sql);
+    const snapshot = async () =>
+      (await pool.query("select * from buying.accounts order by id")).rows;
+    const before = await snapshot();
+    assert.equal(before.length, 2);
+    await pool.query(sql);
+    assert.deepEqual(await snapshot(), before);
+    assert.equal(
+      (await pool.query("select * from buying.review")).rowCount,
+      shape === "pair" ? 1 : 0,
+    );
+    const table = await loginTable(pool, "phone");
+    if (table === "users") {
+      assert.equal(u.role, "admin");
+      assert.equal(u.organisationId, "old");
+      assert.equal(u.id, "stable");
+      assert.equal(
+        (await pool.query("select owner from ownership")).rows[0].owner,
+        u.id,
+      );
+    }
+    const user = {
+      ...u,
+      entitlement: "partner" as const,
+      organisationName: null,
+    };
+    await assert.rejects(
+      transact(
+        user,
+        "POST hosts",
+        {
+          host: "other",
+          name: "Test",
+          revision: 0,
+          state: "active",
+          agreement: {
+            approval: "test",
+            categories: ["test"],
+            brand: "test",
+            from: new Date().toISOString(),
+            until: new Date(Date.now() + 86400000).toISOString(),
+            areas: ["4000"],
+            owner: "test",
+            audience: "test",
+            copy: "test",
+            limit: 0,
+            stop: "test",
+            providerReview: "test",
+          },
+          reason: "test",
+        },
+        "test-key",
+        handle,
+      ),
+      { status: 404 },
+    );
+    await pool.query("alter schema buying rename to buying_disabled");
+    assert.equal((await upsertUserByPhone({ phone: u.phone })).id, u.id);
+    await pool.query("alter schema buying_disabled rename to buying");
+    assert.deepEqual(await snapshot(), before);
+    console.log("T01", shape, "ok");
+  }
+}
+test().then(
+  () => process.exit(0),
+  (e) => {
+    console.error(e);
+    process.exit(1);
+  },
+);

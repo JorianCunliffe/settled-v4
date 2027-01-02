@@ -1,3 +1,4 @@
+import { loginTable } from "./identity-table";
 import { randomUUID } from "crypto";
 import { listMemberOrganisations } from "@/lib/member-organisations-db";
 import { getPool } from "@/lib/seller-journey-db";
@@ -15,7 +16,7 @@ export interface StoredUser {
 
 declare global {
   var usersMemoryStore: Map<string, StoredUser> | undefined;
-  var usersSchemaReady: boolean | undefined;
+  var usersSchemaReady: string | undefined;
 }
 
 type UserRow = {
@@ -39,12 +40,12 @@ function getMemoryStore() {
 async function ensureSchema() {
   const pool = getPool();
 
-  if (!pool || globalThis.usersSchemaReady) {
-    return;
-  }
+  if (!pool) throw Error("Database required");
+  if (globalThis.usersSchemaReady) return globalThis.usersSchemaReady;
+  const table = await loginTable(pool, "phone");
 
   await pool.query(`
-    CREATE TABLE IF NOT EXISTS users (
+    CREATE TABLE IF NOT EXISTS ${table} (
       id TEXT PRIMARY KEY,
       phone TEXT NOT NULL UNIQUE,
       name TEXT NOT NULL DEFAULT '',
@@ -55,7 +56,7 @@ async function ensureSchema() {
     )
   `);
 
-  globalThis.usersSchemaReady = true;
+  return (globalThis.usersSchemaReady = table);
 }
 
 function hydrateRow(row: UserRow): StoredUser {
@@ -103,7 +104,9 @@ export async function upsertUserByPhone(params: {
         ...existing,
         name: params.name?.trim() || existing.name,
         organisationId:
-          params.organisationId !== undefined ? params.organisationId : existing.organisationId,
+          params.organisationId !== undefined
+            ? params.organisationId
+            : existing.organisationId,
       };
       store.set(phone, next);
       return next;
@@ -122,33 +125,47 @@ export async function upsertUserByPhone(params: {
     return created;
   }
 
-  await ensureSchema();
+  const table = await ensureSchema();
 
-  const existing = await pool.query<UserRow>("SELECT * FROM users WHERE phone = $1", [phone]);
+  const existing = await pool.query<UserRow>(
+    `SELECT * FROM ${table} WHERE phone = $1`,
+    [phone],
+  );
   const row = existing.rows[0];
 
   if (row) {
     const updated = await pool.query<UserRow>(
       `
-        UPDATE users
+        UPDATE ${table}
         SET
           name = COALESCE(NULLIF($2, ''), name),
           organisation_id = CASE WHEN $3::boolean THEN $4 ELSE organisation_id END
         WHERE phone = $1
         RETURNING *
       `,
-      [phone, params.name?.trim() ?? "", params.organisationId !== undefined, params.organisationId ?? null],
+      [
+        phone,
+        params.name?.trim() ?? "",
+        params.organisationId !== undefined,
+        params.organisationId ?? null,
+      ],
     );
     return hydrateRow(updated.rows[0]);
   }
 
   const created = await pool.query<UserRow>(
     `
-      INSERT INTO users (id, phone, name, role, organisation_id)
-      VALUES ($1, $2, $3, $4, $5)
+      INSERT INTO ${table} (id, phone, name, role, organisation_id)
+      VALUES ($1, $2, $3, $4, $5) ON CONFLICT(phone) DO UPDATE SET phone=excluded.phone
       RETURNING *
     `,
-    [randomUUID(), phone, params.name?.trim() ?? "", getInitialRole(phone), params.organisationId ?? null],
+    [
+      randomUUID(),
+      phone,
+      params.name?.trim() ?? "",
+      getInitialRole(phone),
+      params.organisationId ?? null,
+    ],
   );
   return hydrateRow(created.rows[0]);
 }
@@ -158,12 +175,15 @@ export async function upsertUserByPhone(params: {
  * everyone else needs the $99/month subscription (Stripe integration pending).
  */
 export async function buildSessionUser(user: StoredUser): Promise<SessionUser> {
-  let entitlement: Entitlement = user.subscriptionStatus === "active" ? "subscribed" : "payment_required";
+  let entitlement: Entitlement =
+    user.subscriptionStatus === "active" ? "subscribed" : "payment_required";
   let organisationName: string | null = null;
 
   if (user.organisationId) {
     const { organisations } = await listMemberOrganisations();
-    const organisation = organisations.find((org) => org.id === user.organisationId);
+    const organisation = organisations.find(
+      (org) => org.id === user.organisationId,
+    );
 
     if (organisation) {
       organisationName = organisation.name;

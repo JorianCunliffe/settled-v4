@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { demoSellerId, sessionCookieName, verifySessionToken } from "./session";
+import { demoSellerId, sessionCookieName, verifySessionToken } from "./server-session";
 import { hash, transaction } from "./integrations/state";
 import { cloneSampleJourney, type SellerJourney } from "./seller-journey";
 import { getJourneyPersistenceMode } from "./seller-journey-db";

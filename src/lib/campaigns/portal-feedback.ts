@@ -3,7 +3,7 @@ import {
   sessionCookieName,
   verifySessionToken,
   demoSellerId,
-} from "../session";
+} from "../server-session";
 import { hash, transaction } from "../integrations/state";
 import { loadJourney } from "../seller-journey-db";
 import { cloneSampleJourney } from "../seller-journey";

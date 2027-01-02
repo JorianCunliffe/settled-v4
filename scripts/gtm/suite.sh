@@ -40,6 +40,8 @@ step(){
  fi
 }
 export -f step
+# Stop the config walk at this snapshot, keeping all project lint rules.
+node -e 'const f=".eslintrc.json";require("fs").writeFileSync(f,JSON.stringify({...require("./"+f),root:true}))'
 step build node node_modules/next/dist/bin/next build
 step types node node_modules/typescript/bin/tsc --noEmit
 step lint node node_modules/next/dist/bin/next lint

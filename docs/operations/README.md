@@ -73,6 +73,18 @@ if (!latest.tasks.some(t => t.kind === "unconfirmed") ||
 
 **Fixture recovery** uses the local lab only. The automated test starts the loopback server at `http://127.0.0.1:3436/api/ops/v1`. With that base and a separate disposable lab credential, read the lab resource and request a `fixture` plan with `provider: "resend"` and `scenario: "timeout"`. Expect `effect.sample.simulatedStatus` 504 and `outcome` of `reconcile`. Repeat with a fresh key and `scenario: "success"` to inspect the simulated recovery. A duplicate includes two events with the same identifier and one unique observation. These are application-level examples. The outer HTTP success means the simulation ran. It never proves vendor acceptance, DNS, inbox delivery, real billing, signatures, devices or transport compatibility.
 
+## Try it without subscriptions
+
+Use the same clean GTM machine. Run `bash scripts/gtm/run.sh --ops-lab` and take the private run directory from the first line. Wait for `Local operations lab ready` in `logs/operations.log`. The local server stays open for up to ten minutes while a worker processes named jobs. In a second terminal, set `RUN` to that directory. Use curl's file header syntax to keep the disposable token out of history and process arguments.
+
+```sh
+API=http://127.0.0.1:3436/api/ops/v1
+curl --noproxy '*' -fsS -H "@$RUN/order.header" "$API/workflows?stuck=true"
+curl --noproxy '*' -fsS -H "@$RUN/lab.header" "$API/providers"
+```
+
+Use the order header for the worked example and choose the overdue item without an existing case. The lab header permits fixture plans, named jobs and audit. These private files must stay on this computer. Do not expose the port or forward the headers. To finish early run `touch "$RUN/finish-lab"`. Normal shutdown removes both headers and revokes the lab credentials. If interrupted, stop the isolated processes and discard the private run directory after checking its identity.
+
 ## Provision after separate approval
 
 1. Confirm the project, staff account, database, deployment and recovery point independently. Rehearse on a disposable database. Keep credentials out of preview deployments. The application needs its existing server signing configuration and non-demo staff directory. Keep the mail, payout and membership controls unchanged. For an order key the existing buying schema and an unexpired coordinator grant on the exact pool are also required.

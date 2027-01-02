@@ -1,6 +1,6 @@
 import { randomUUID as uid, randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, unlinkSync } from "node:fs";
 import { Pool } from "pg";
 import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -423,6 +423,57 @@ async function test() {
     console.log(
       "OPS03 19 provider contracts, local worker race, rate, expiry, revocation and wrong mode",
     );
+    if (process.env.GTM_LAB === "local") {
+      // Hold the isolated server only on explicit request. Never emit a token.
+      const dir = process.env.GTM_LOCAL!;
+      await rows(
+        "insert into buying.grants values($1,'coordinator',$2,now()+interval '11 minutes')",
+        actor,
+        scope,
+      );
+      await rows(
+        "insert into buying.orders(actor,pool,revision,host,deadline) values($1,$2,1,'ops-a',now()-interval '1 hour')",
+        actor,
+        scope,
+      );
+      const keys = {
+        lab: await issue("lab", ["enqueue", "fixture", "audit"]),
+        order: await issue("order", [
+          "acknowledge",
+          "release",
+          "escalate",
+          "audit",
+        ]),
+      };
+      await rows(
+        "update ops.keys set expires=now()+interval '10 minutes' where digest=any($1)",
+        Object.values(keys).map(hash),
+      );
+      const files: string[] = [];
+      try {
+        for (const [name, key] of Object.entries(keys)) {
+          const path = dir + "/" + name + ".header";
+          writeFileSync(path, "Authorization: Bearer " + key + "\n", {
+            mode: 0o600,
+            flag: "wx",
+          });
+          files.push(path);
+        }
+        console.log("Local operations lab ready for 10 minutes");
+        const deadline = Date.now() + 600000;
+        while (Date.now() < deadline && !existsSync(dir + "/finish-lab")) {
+          assert.equal(server.exitCode, null);
+          await drainOne();
+          await sleep(1500);
+        }
+      } finally {
+        for (const file of files) unlinkSync(file);
+        await rows(
+          "update ops.keys set revoked=now() where digest=any($1)",
+          Object.values(keys).map(hash),
+        );
+      }
+    }
   } finally {
     server.kill();
     await pool.end();

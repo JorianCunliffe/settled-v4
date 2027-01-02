@@ -22,6 +22,66 @@ export const providers = {
   portals: "metrics_received",
   analysis: "review_suggested",
 } as const;
+// Stable examples for clients to exercise application-specific response handling.
+// These are synthetic, normalised results, never signed provider webhooks.
+const samples: Record<keyof typeof providers, Record<string, unknown>> = {
+  archistar: {
+    report: "fixture-cma",
+    comparables: 3,
+    valuation: null,
+    reviewRequired: true,
+  },
+  landchecker: {
+    layers: ["planning"],
+    unavailable: ["flood"],
+    coverage: "partial",
+  },
+  docusign: {
+    envelope: "example-envelope",
+    status: "completed",
+    certificate: "example-certificate",
+  },
+  annature: { envelope: "example-envelope", signers: 1, status: "completed" },
+  bronid: { check: "example-identity", decision: "manual_review" },
+  infotrack: { case: "example-aml", screening: "review_required" },
+  pexa: { milestone: "scheduled", fundsConfirmed: false },
+  resend: { type: "email.delivered", data: { email_id: "fixture-message" } },
+  smtp: { responseCode: 250, queueId: "fixture-message", inboxVerified: false },
+  twilio: {
+    status: "approved",
+    channel: "sms",
+    verification: "fixture-verification",
+  },
+  apple: { serialNumber: "example-pass", revision: 2, deviceVerified: false },
+  google: { objectId: "example.pass", state: "ACTIVE", deviceVerified: false },
+  rewards: {
+    reservation: "example-benefit",
+    currency: "AUD",
+    faceValueCents: 2500,
+    issued: false,
+  },
+  travel: {
+    inventory: "example-stay",
+    nights: 2,
+    mandatoryFeesCents: 900,
+    booked: false,
+  },
+  supplier: {
+    slot: "example-window",
+    quantity: 1,
+    holdSeconds: 300,
+    confirmed: false,
+  },
+  payment: {
+    currency: "AUD",
+    amountCents: 2500,
+    reference: "example-receipt",
+    fundsMoved: false,
+  },
+  blob: { scan: "clean", sizeBytes: 1024, objectStored: false },
+  portals: { views: 120, enquiries: 4, inspectionBookings: 1 },
+  analysis: { classification: "conditional_promise", humanReview: true },
+};
 export const scenarios = [
   "success",
   "pending",
@@ -62,6 +122,7 @@ export function simulate({ provider, scenario }: z.infer<typeof fixtureInput>) {
     eventId: ref + "-1",
     reference: ref,
     type: providers[provider],
+    data: samples[provider],
   };
   const events =
     scenario === "duplicate"
@@ -80,7 +141,12 @@ export function simulate({ provider, scenario }: z.infer<typeof fixtureInput>) {
       scenario === "malformed"
         ? { unexpected: true }
         : status >= 400
-          ? { error: scenario }
+          ? {
+              error: scenario,
+              reference: ref,
+              retryable: status !== 504,
+              outcomeKnown: status !== 504,
+            }
           : status === 202
             ? { reference: ref, state: "pending" }
             : event,
@@ -119,7 +185,7 @@ export function runSuite(suite: "fees" | "contracts") {
       const sample = (scenario: (typeof scenarios)[number]) =>
         simulate({ provider, scenario });
       const ok = sample("success").payload;
-      expect("type" in ok && ok.type === providers[provider]);
+      expect("type" in ok && ok.type === providers[provider] && !!ok.data);
       expect(sample("webhook").uniqueEvents === 1);
       expect(
         sample("duplicate").events.length === 2 &&

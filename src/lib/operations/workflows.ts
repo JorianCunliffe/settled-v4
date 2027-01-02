@@ -11,7 +11,8 @@ import { visible, outstanding } from "../campaigns/engine";
 import { check } from "../buying/core";
 import { labId } from "./fixtures";
 import { type Key } from "./security";
-export const fingerprint = (v: unknown) => hash(canonical(v));
+export const fingerprint = (v: unknown) =>
+  hash(canonical(JSON.parse(JSON.stringify(v))));
 export const visibleActor = (k: Key) => ({
   role: k.role,
   demo: false,

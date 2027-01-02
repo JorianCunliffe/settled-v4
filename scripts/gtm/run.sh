@@ -7,6 +7,11 @@ if env | grep -E '^(DATABASE_URL|POSTGRES[^=]*|PG(HOST|PORT|USER|DATABASE|PASSWO
  echo "Refusing inherited app, database or provider configuration. Use a clean shell."; exit 2
 fi
 git diff --quiet HEAD || { echo "Commit tracked changes first. The runner tests HEAD."; exit 2; }
+lab=off
+if (( $# ));then
+ [[ $# = 1 && "$1" = --ops-lab ]] || exit 2
+ lab=local
+fi
 umask 077
 mkdir -p coverage
 root=$(mktemp -d "$PWD/coverage/settled-gtm.XXXXXXXX")
@@ -19,4 +24,4 @@ if find . -name '.env*' ! -name '*.example' | grep . >/dev/null; then echo "Refu
 for path in . gateway scripts/gtm; do
  (cd "$path"; npm ci --ignore-scripts --no-audit --no-fund) >> "$root/logs/install.log" 2>&1
 done
-exec env -i PATH="$PATH" HOME="$root/home" TMPDIR="$root/tmp" LANG=C.UTF-8 TZ=Australia/Brisbane NEXT_TELEMETRY_DISABLED=1 GTM_LOCAL="$root" GTM_SHA="$sha" bash scripts/gtm/suite.sh
+exec env -i PATH="$PATH" HOME="$root/home" TMPDIR="$root/tmp" LANG=C.UTF-8 TZ=Australia/Brisbane NEXT_TELEMETRY_DISABLED=1 GTM_LOCAL="$root" GTM_SHA="$sha" GTM_LAB="$lab" bash scripts/gtm/suite.sh

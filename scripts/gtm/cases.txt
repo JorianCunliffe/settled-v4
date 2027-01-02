@@ -1,0 +1,85 @@
+01|build|Compiled production app from locked checkout|F02
+02|types|TypeScript application check|F02
+03|lint|Application lint|F02
+04|disabled|Read and write fail closed without persistent identity|F02
+05|identity|Empty, phone, email, paired accounts and retained ownership|F01 F03|T01 pair
+06|identity|Read old directory before archive migration|F01 F03|T01 read-only
+07|restart|Restart cluster, preserve bookings and journal|F02|cold restart
+08|buying|Two claimants, one proof, multiple hosts, private co-occupant|M02 M03 P01|T02 claim
+09|buying|Operator loads group, issues machine-readable card|F04 M01|UI01
+10|buying|Scan real generated QR, reload and check area by keyboard|M01|UI02 card
+11|buying|Digital-ID placement retained|M01 A01|UI02 digital
+12|buying|Email link retained without dispatch|M01 A01|UI02 email
+13|buying|Partner portal entry retained|M01 A01|UI02 portal
+14|buying|Short-link placement label retained at invitation URL|M01|UI02 shortlink
+15|buying|Unaffiliated account opens member home with no offers or staff access|F03 M02 S02|UI03
+16|buying|Save and revise private agent comparison on mobile|P01|UI04
+17|buying|Print media and PDF receipt at agreed price|S02 S03|UI05
+18|buying|New renter verifies, books, receives support, completes, refunds and repeats without property|M01 M02 O01 O03 O04 S02|BROWSER PASS renter
+19|buying|Existing seller signs in and opens assigned photographer choices|F01 P03|Migrated seller
+20|buying|Two hosts, duplicate click, back, forward and large text|M03 O01|BROWSER PASS multi
+21|buying|Withdrawal suppresses queued promotion and small cells|M04 A03|T07/T09
+22|buying|Reviewed number replacement invalidates previous session|M04|M04 reviewed
+23|buying|Excluded territory, category and blank approval, revise and withdraw interest|F04 B01|X01
+24|buying|Overlapping hosts, unique households and stale demand revision|B01 B02|T03
+25|buying|Independent competing bids, hidden terms, expiry and extra charge|B03 B04|X02
+26|buying|Random assignment, replay, refusal, failure, revocation and named manual proof|A01 A02 M02 F03|X03
+27|buying|Stop booking on membership loss, retain cases, cancellation and support|M04 O04|X04
+28|buying|Last-slot concurrency and identical vs conflicting replay|O01 O02|T04
+29|buying|Payment first, partial return, duplicate refund and hard bounce|O02 O03 O04 S01|T05 ledger
+30|buying|24 paid jobs without approved commercial revenue|S04|X05
+31|buying|Waitlist, proposal, consent, dispute, price revision and closure|B04 O01 O02 O04|X06
+32|buying|Increment over available member price, full reversal|S01|T05 additional
+33|buying|Equal price generates zero|S01|T05 equal
+34|buying|Missing reference generates zero|S01|T05 unknown
+35|buying|Mismatched scope generates zero|S01|T05 incompatible
+36|buying|Cheaper outside price, pause, cancellation, supplier failure and open cases|B04 O04 S01|Pause, support
+37|buying|Two synthetic issuers, saved links, replacement and stale pass denial|S03|T06
+38|buying|Observed and immature cohorts at day 30 and day 90, property cash isolated|A03 A04 P01|X07
+39|buying|Scoped totals and suppression threshold on seeded cohort|A03 F03|X08
+40|buying|Invoice cap and independent supplier receipt reversal|S04|X09
+41|buying|No permission under prior contact or current appointment|P02|GTM stop
+42|buying|Withdrawal, single dispatch and instruction, relay disabled, fee versions, reserves|P02 P03 P04|T08 withdrawal
+43|buying|Gift discount ceiling, reversal and outage|G01|G01–G04
+44|buying|Create and stop purchase plan|G02|G01–G04
+45|buying|Mandatory fees reject free travel, loss creates remedy|G03|G01–G04
+46|buying|Private records, independent settlement evidence, single credit and reversal|G04 P04|G01–G04
+47|tracker|Independent worksheet oracle for outreach, first and later use, cost and missing evidence|A01 A03 A04
+48|campaign-engine|Rate defaults, allocation, stale edits, escalation, ownership and signed updates|P03 P04
+49|ui-campaigns|Seven campaigns across agents and organisations, mobile and persistence|P03 P04
+50|ui-seller-ratings|Private seller feedback and permitted projection|P03
+51|ui-direct-sale|Direct offer, inspection, settlement, no agent relay|P04
+52|ui-integrations|Property reports and simulated identity, documents and settlement|P03
+53|ui-bridge-ui|Photographer selection, booking, delivery and approval, session isolation|P03
+54|ui-sale|All sale stages, attachments, private listing, return to market, logout|P03
+55|bridge|Observe-only mail, ambiguity and protected instructions|P03
+56|bridge-transport|Signed synthetic ingress, cross-sale denial, bounce and revocation|P03
+57|bridge-roundtrip|Loopback MIME, two sales, aliases, deduplication and mismatched participants|P03|24 SMTP
+58|gateway|Gateway parsing and relay boundaries|P03
+59|resend-events|Synthetic event classification and rejection|P03
+60|resend-oauth|Mock grants, expiry, refresh and revocation|P03
+61|resend-setup|Admin-only setup and disconnect fixtures|P03
+62|resend-transport|Duplicate callbacks, delayed events, private assets and human approval|P03
+63|sandbox|Twelve role combinations and offline provider webhook reconciliation|F03 P03
+64|buying|Assignment denominators, no false quote use, distinct returns and contribution|A01 A02 A03 A04|T07/T09
+65|-|Host authorisation, existing rewards exclusivity, copy, event logistics and matched population|F04 A01
+66|-|Physical print, short URL redirect and external card, portal, SSO or email handoff|M01
+67|-|Uninvited discovery to verified membership with no placement code|M01 M02
+68|-|Live SMS, identity support, closure, correction and incident handling|M02 M04
+69|-|Physical iOS and Android issue, save, update, replace and assistive technology|S02 S03
+70|-|Actual supplier acknowledgement, member delivery, service remedy and refunds|O02 O03 O04
+71|-|Signed live agency policy, attribution dispute, post-settlement fee adjustment and payout|P04
+72|-|Known buyer, competing appointment, early buyer proof and direct-to-agent conversion|P02 P03
+73|-|Rural retained home or parcel and independent planning and funding review|P02
+74|-|Developer outright proposal and conflict disclosure|P02
+75|-|Option expiry, extension, exercise and milestone fees|P02
+76|-|Staged purchase, security and failure schedule|P02
+77|-|Joint venture governance and adviser approval|P02
+78|-|Live rewards, inventory, stacking, funding, loyalty and exit terms|G01 G02 G03 G04
+79|-|Live mailbox, DNS, reputation, provider replay and human reconciliation|P03
+80|-|Tracker synchronisation, first-use-based return windows, spend caps and renewal decisions|A03 A04
+81|-|Individual supplier liability, warranties, insurance and real compensation|B03 O04
+82|-|Optional regulated referrals, state expansion, offices, capital and compliance gates|A04
+83|-|Consent and retention audit, real partner export, cross-partner data handling|M04 F03 A03
+84|-|Weekly office service levels, principal escalation and member settlement statement|P03 P04
+85|-|Land programme agency subscription and developer mandate economics|P02 A04

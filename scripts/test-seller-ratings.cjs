@@ -2,12 +2,13 @@
 const { chromium } = require("playwright-core"),
   assert = require("node:assert/strict");
 const fs = require("node:fs");
-const root = "https://www.settled360.com";
-assert.equal(process.argv[2], "--private-demo");
+const local = process.env.GTM_LOCAL;
+const root = local ? "http://127.0.0.1:3187" : "https://www.settled360.com";
+assert.equal(process.argv[2], local ? "--local" : "--private-demo");
 const folder = "outputs/Seller-ratings/";
 fs.mkdirSync(folder, { recursive: true });
 (async () => {
-  const browser = await chromium.launch({ channel: "chrome" });
+  const browser = await require("./gtm/launch.cjs").launch({ channel: "chrome" });
   const p = await browser.newPage({
     viewport: { width: 1440, height: 960 },
     timezoneId: "Australia/Brisbane",
@@ -65,10 +66,11 @@ fs.mkdirSync(folder, { recursive: true });
       ).status(),
       401,
     );
+    if (local) await p.context().addCookies(require(local + "/ratings.json").cookies);
     await p.goto(root + "/dashboard?view=photography", {
       waitUntil: "domcontentloaded",
     });
-    await btn("Get me in").click();
+    if (!local) await btn("Get me in").click();
     await ready();
     const before = await read("photography");
     const s = before.sales[0];

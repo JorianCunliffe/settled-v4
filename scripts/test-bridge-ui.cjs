@@ -16,7 +16,7 @@ assert(
   const chrome =
     process.env.CHROME_BIN ||
     (fs.existsSync("/usr/lib/chromium/chromium") ? "/usr/bin/chromium" : undefined);
-  const browser = await chromium.launch(
+  const browser = await require("./gtm/launch.cjs").launch(
     chrome
       ? { executablePath: chrome }
       : fs.existsSync(chromium.executablePath())
@@ -28,7 +28,7 @@ assert(
       viewport: { width: 1440, height: 940 },
       timezoneId: "Australia/Brisbane",
     });
-    p.setDefaultTimeout(live ? 45000 : 90000);
+    p.setDefaultTimeout(process.env.GTM_LOCAL ? 60000 : live ? 45000 : 90000);
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message));
     const button = (name) => p.getByRole("button", { name, exact: true });

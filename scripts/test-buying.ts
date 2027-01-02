@@ -300,6 +300,7 @@ async function test() {
       await Promise.all([issue(), issue(), issue()]),
       staff,
       people,
+      rows,
     );
   }
   await grants(0, "issuer", "apple");
@@ -499,6 +500,16 @@ async function test() {
     allowed: true,
     version: "v1",
   });
+  for (const conflict of [
+    { priorContact: true },
+    { appointed: true },
+    { authorise: false },
+  ])
+    await assert.rejects(
+      call(1, "POST introductions", { ...intro, ...conflict }),
+      { name: "ZodError" },
+    );
+  console.log("GTM stop prior contacts, appointment, or absent authority");
   const pending = await call(1, "POST introductions", intro);
   await call(1, "POST withdraw", { authority: pending.id });
   await assert.rejects(
@@ -696,7 +707,15 @@ async function test() {
     campaign,
   );
   await assert.rejects(staff("credit", credit));
+  await assert.rejects(
+    call(22, "POST settlement-review", { ...review, simulation: true }),
+    { name: "ZodError" },
+  );
   await call(22, "POST settlement-review", review);
+  await assert.rejects(
+    staff("reverse-terms", { campaign, evidence, reason: "closed" }),
+    { status: 409 },
+  );
   await assert.rejects(
     staff("credit", { ...credit, amount: credit.amount + 1 }),
   );
@@ -790,6 +809,27 @@ async function test() {
     console.log("T05", scenario, ref.id, expected, "cents, full refund 0");
   }
 
+  if (process.env.GTM_LOCAL) {
+    const { extend } = await import("./gtm/scenarios");
+    await extend({
+      staff,
+      call,
+      grants,
+      rows,
+      at,
+      until,
+      agreement,
+      bid,
+      publish,
+      booking,
+      req,
+      quote,
+      area,
+      host,
+      category,
+      issue,
+    });
+  }
   // Re-open a fresh revision, exercise a cancellation, pause and failure.
   const current = (await call(0, "GET pools/" + pool)).revision;
   const alt = await staff(path + "bids", {
@@ -853,6 +893,21 @@ async function test() {
   assert.equal((await rows("select count(*) n from buying.cash"))[0].n, "0");
   console.log("Pause, support, cancellation and cheaper alternative OK");
 
+  if (process.env.GTM_LOCAL) {
+    const { finance } = await import("./gtm/scenarios");
+    await finance({
+      staff,
+      call,
+      rows,
+      grants,
+      at,
+      category,
+      bid,
+      publish,
+      booking,
+      area,
+    });
+  }
   const session = await createSessionToken(people[21]);
   const request = await call(21, "POST support", {
     kind: "recovery",

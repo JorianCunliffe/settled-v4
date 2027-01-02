@@ -7,12 +7,12 @@ assert(
 const live = origin.startsWith("https");
 if (live) assert.equal(process.argv[3], "--private-demo");
 (async () => {
-  const browser = await chromium.launch({ channel: "chrome", headless: !live });
+  const browser = await require("./gtm/launch.cjs").launch({ channel: "chrome", headless: !live });
   const p = await browser.newPage({
     viewport: { width: 1440, height: 980 },
     timezoneId: "Australia/Brisbane",
   });
-  p.setDefaultTimeout(live ? 18000 : 5000);
+  p.setDefaultTimeout(process.env.GTM_LOCAL ? 60000 : live ? 18000 : 5000);
   const btn = (name) => p.getByRole("button", { name, exact: true });
   async function ready() {
     await p.locator("fieldset[aria-busy=false]").waitFor();

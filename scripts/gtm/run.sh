@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 test "$(uname -sm)" = "Linux x86_64" && test "$(id -u)" != 0 || { echo "Use an unprivileged Linux x64 account"; exit 2; }
 node -e 'if (+process.versions.node.split(".")[0]<22) process.exit(2)'
-if env | grep -E '^(DATABASE_URL|POSTGRES[^=]*|PG(HOST|PORT|USER|DATABASE|PASSWORD|SERVICE)|BUYING_[^=]*|VERCEL[^=]*|AUTH_SECRET|TWILIO_[^=]*|RESEND_[^=]*|BLOB_READ_WRITE_TOKEN|GTM_LOCAL|NODE_OPTIONS)=' >/dev/null; then
+if env | grep -E '^(DATABASE_URL|POSTGRES[^=]*|PG(HOST|PORT|USER|DATABASE|PASSWORD|SERVICE)|OPS_[^=]*|BUYING_[^=]*|VERCEL[^=]*|AUTH_SECRET|TWILIO_[^=]*|RESEND_[^=]*|BLOB_READ_WRITE_TOKEN|GTM_LOCAL|NODE_OPTIONS)=' >/dev/null; then
  echo "Refusing inherited app, database or provider configuration. Use a clean shell."; exit 2
 fi
 git diff --quiet HEAD || { echo "Commit tracked changes first. The runner tests HEAD."; exit 2; }

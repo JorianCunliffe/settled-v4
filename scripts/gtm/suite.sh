@@ -16,7 +16,7 @@ export CHROME_ARGS=$(tail -1 "$dir/browser")
 test -x "$CHROME_BIN"
 node - <<'NODE'
 const net=require("node:net");
-for(const port of [3187,3429,56387]){
+for(const port of [3187,3429,3436,56387]){
  const srv=net.createServer();
  srv.listen(port,"127.0.0.1",()=>srv.close());
 }
@@ -74,6 +74,7 @@ export BUYING_BROWSER=true BUYING_ENROL=true BUYING_COMPARE=true BUYING_ORDER=tr
 if step identity node --import tsx scripts/test-buying-identity.ts && step buying node --import tsx scripts/test-buying.ts;then
  "$bin/pg_ctl" -D "$dir/db" -l "$logs/db.log" -o "$opts" restart
  step restart node scripts/gtm/restart.cjs || :
+ step operations node --import tsx scripts/test-ops.ts || :
 fi
 wait "$legacy" || echo 'FAIL legacy' >> "$dir/status"
 legacy=

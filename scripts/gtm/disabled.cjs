@@ -1,5 +1,8 @@
 const assert = require("node:assert/strict");
 (async () => {
+  const off = await fetch("http://127.0.0.1:3187/api/ops/v1/health");
+  assert.equal(off.status, 503);
+  assert.equal((await off.json()).code, "operations_disabled");
   for (const [path, method] of [
     ["me", "GET"],
     ["orders", "POST"],
